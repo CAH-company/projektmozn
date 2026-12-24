@@ -1,0 +1,251 @@
+import { cache } from "react";
+import { query } from "../db";
+import { searchText } from "../league/names";
+import type { Discipline, Status } from "../league/types";
+
+export type Category = "gen" | "sl";
+export type EventKind = "liga" | "ofla";
+
+export interface Season {
+  year: number;
+  name: string;
+  finished: boolean;
+}
+export const getSeasons = cache(() => query<Season>("select year, name, finished from seasons order by year desc"));
+
+export interface EventRow {
+  id: number;
+  season: number;
+  kind: EventKind;
+  no: number;
+  date: string;
+  place: string;
+  disciplines: Discipline[];
+  starters: number;
+}
+const EVENT = `select e.id, e.season, e.kind, e.no, to_char(e.date, 'YYYY-MM-DD') as date, e.place,
+    coalesce((select json_agg(distinct r.discipline) from races r where r.event_id = e.id), '[]'::json) as disciplines,
+    (select count(*)::int from results x join races r on r.id = x.race_id where r.event_id = e.id and x.status <> 'DNS') as starters
+  from events e`;
+
+export const getEvents = (season: number) => query<EventRow>(`${EVENT} where e.season = $1::int order by e.date desc, e.no desc`, [season]);
+export const getEvent = cache(async (id: number) => (await query<EventRow>(`${EVENT} where e.id = $1::int`, [id]))[0] ?? null);
+export const getLatestEvent = async () =>
+  (await query<EventRow>(`${EVENT} where e.kind = 'liga' order by e.date desc limit 1`))[0] ?? null;
+
+export interface RaceRow {
+  id: number;
+  group_no: number;
+  discipline: Discipline;
+  gates: number | null;
+  setter: string | null;
+  source_url: string | null;
+  from_ranking: boolean;
+}
+export const getRaces = (eventId: number) =>
+  query<RaceRow>(
+    "select id, group_no, discipline, gates, setter, source_url, from_ranking from races where event_id = $1::int order by group_no",
+    [eventId],
+  );
+
+export interface ResultRow {
+  athlete: string;
+  slug: string;
+  birth_year: number;
+  club: string | null;
+  club_slug: string | null;
+  bib: number | null;
+  status: Status;
+  place: number | null;
+  run1: number | null;
+  run2: number | null;
+  total: number | null;
+  points: number;
+  note: string | null;
+}
+export const getResults = (raceId: number) =>
+  query<ResultRow>(
+    `select a.name as athlete, a.slug, a.birth_year, c.name as club, c.slug as club_slug,
+       x.bib, x.status, x.place, x.run1, x.run2, x.total, x.points, x.note
+     from results x join athletes a on a.id = x.athlete_id left join clubs c on c.id = x.club_id
+     where x.race_id = $1::int
+     order by x.place nulls last, case x.status when 'DNF' then 1 when 'DSQ' then 2 else 3 end, x.bib, a.name`,
+    [raceId],
+  );
+
+export const getWinners = (eventId: number) =>
+  query<{ group_no: number; athlete: string; slug: string; club: string | null }>(
+    `select r.group_no, a.name as athlete, a.slug, c.name as club
+     from results x join races r on r.id = x.race_id join athletes a on a.id = x.athlete_id left join clubs c on c.id = x.club_id
+     where r.event_id = $1::int and x.place = 1 order by r.group_no`,
+    [eventId],
+  );
+
+export interface StandingRow {
+  athlete_id: number;
+  place: number;
+  athlete: string;
+  slug: string;
+  birth_year: number;
+  club: string | null;
+  club_slug: string | null;
+  total: number;
+  counted: number[];
+}
+export const getStandings = (season: number, category: Category, group: number) =>
+  query<StandingRow>(
+    `select s.athlete_id, s.place, a.name as athlete, a.slug, a.birth_year, c.name as club, c.slug as club_slug, s.total, s.counted
+     from standings s join athletes a on a.id = s.athlete_id left join clubs c on c.id = s.club_id
+     where s.season = $1::int and s.category = $2 and s.group_no = $3::int
+     order by s.place, a.name`,
+    [season, category, group],
+  );
+
+/** Punkty zawodników grupy w kolejnych edycjach. */
+export const getGroupPoints = (season: number, category: Category, group: number) =>
+  query<{ athlete_id: number; no: number; points: number }>(
+    `select x.athlete_id, e.no, x.points
+     from results x join races r on r.id = x.race_id join events e on e.id = r.event_id
+     where e.season = $1::int and e.kind = 'liga' and r.group_no = $2::int and x.status <> 'DNS'
+       and ($3 = 'gen' or r.discipline in ('SL', 'SL-KL'))`,
+    [season, group, category],
+  );
+
+export const getGroupEvents = (season: number, category: Category, group: number) =>
+  query<{ no: number; id: number; discipline: Discipline }>(
+    `select e.no, e.id, r.discipline from races r join events e on e.id = r.event_id
+     where e.season = $1::int and e.kind = 'liga' and r.group_no = $2::int and ($3 = 'gen' or r.discipline in ('SL', 'SL-KL'))
+     order by e.no`,
+    [season, group, category],
+  );
+
+export interface ClubStanding {
+  place: number;
+  id: number;
+  name: string;
+  slug: string;
+  total: number;
+  scorers: number;
+}
+export const getClubStandings = (season: number, category: Category, groups: number[]) =>
+  query<ClubStanding>(
+    `select rank() over (order by sum(s.total) desc)::int as place, c.id, c.name, c.slug,
+       sum(s.total)::int as total, count(*)::int as scorers
+     from standings s join clubs c on c.id = s.club_id
+     where s.season = $1::int and s.category = $2
+       and s.group_no in (select value::int from json_array_elements_text($3::text::json))
+     group by c.id order by place, c.name`,
+    [season, category, JSON.stringify(groups)],
+  );
+
+export const getLeaders = (season: number) =>
+  query<{ group_no: number; athlete: string; slug: string; club: string | null; total: number }>(
+    `select s.group_no, a.name as athlete, a.slug, c.name as club, s.total
+     from standings s join athletes a on a.id = s.athlete_id left join clubs c on c.id = s.club_id
+     where s.season = $1::int and s.category = 'gen' and s.place = 1 order by s.group_no, a.name`,
+    [season],
+  );
+
+export interface Athlete {
+  id: number;
+  slug: string;
+  name: string;
+  birth_year: number;
+  girl: boolean;
+}
+export const getAthlete = cache(
+  async (slug: string) =>
+    (await query<Athlete>("select id, slug, name, birth_year, girl from athletes where slug = $1", [slug]))[0] ?? null,
+);
+
+export interface AthleteStart {
+  event_id: number;
+  season: number;
+  kind: EventKind;
+  no: number;
+  date: string;
+  venue: string;
+  group_no: number;
+  discipline: Discipline;
+  club: string | null;
+  club_slug: string | null;
+  status: Status;
+  place: number | null;
+  total: number | null;
+  points: number;
+  note: string | null;
+  /** czas zwycięzcy i liczba startujących w tej grupie */
+  best: number | null;
+  starters: number;
+}
+export const getAthleteStarts = (id: number) =>
+  query<AthleteStart>(
+    `select e.id as event_id, e.season, e.kind, e.no, to_char(e.date, 'YYYY-MM-DD') as date, e.place as venue,
+       r.group_no, r.discipline, c.name as club, c.slug as club_slug, x.status, x.place, x.total, x.points, x.note,
+       (select min(y.total) from results y where y.race_id = r.id) as best,
+       (select count(*)::int from results y where y.race_id = r.id and y.status <> 'DNS') as starters
+     from results x join races r on r.id = x.race_id join events e on e.id = r.event_id left join clubs c on c.id = x.club_id
+     where x.athlete_id = $1::int order by e.date desc`,
+    [id],
+  );
+
+export const getAthleteStandings = (id: number) =>
+  query<{ season: number; category: Category; group_no: number; place: number; total: number; counted: number[]; size: number }>(
+    `select s.season, s.category, s.group_no, s.place, s.total, s.counted,
+       (select count(*)::int from standings o where o.season = s.season and o.category = s.category and o.group_no = s.group_no) as size
+     from standings s where s.athlete_id = $1::int order by s.season desc, s.category`,
+    [id],
+  );
+
+export const getClub = cache(
+  async (slug: string) =>
+    (await query<{ id: number; slug: string; name: string }>("select id, slug, name from clubs where slug = $1", [slug]))[0] ?? null,
+);
+
+export const getClubHistory = (id: number) =>
+  query<{ season: number; place: number; total: number; scorers: number }>(
+    `select season, place, total, scorers from (
+       select season, club_id, rank() over (partition by season order by sum(total) desc)::int as place,
+         sum(total)::int as total, count(*)::int as scorers
+       from standings where category = 'gen' and club_id is not null group by season, club_id
+     ) t where club_id = $1::int order by season desc`,
+    [id],
+  );
+
+export const getClubMembers = (id: number, season: number) =>
+  query<{ athlete: string; slug: string; birth_year: number; group_no: number; place: number; total: number }>(
+    `select a.name as athlete, a.slug, a.birth_year, s.group_no, s.place, s.total
+     from standings s join athletes a on a.id = s.athlete_id
+     where s.club_id = $1::int and s.season = $2::int and s.category = 'gen' order by s.total desc, a.name`,
+    [id, season],
+  );
+
+export const getClubMedals = async (id: number, season: number) =>
+  (
+    await query<{ first: number; second: number; third: number; starters: number }>(
+      `select count(*) filter (where x.place = 1)::int as first, count(*) filter (where x.place = 2)::int as second,
+         count(*) filter (where x.place = 3)::int as third, count(distinct x.athlete_id)::int as starters
+       from results x join races r on r.id = x.race_id join events e on e.id = r.event_id
+       where x.club_id = $1::int and e.season = $2::int and e.kind = 'liga' and x.status <> 'DNS'`,
+      [id, season],
+    )
+  )[0];
+
+export async function search(text: string) {
+  const words = searchText(text).split(" ").filter(Boolean).slice(0, 5);
+  if (!words.length || words.join("").length < 2) return { athletes: [], clubs: [] };
+  const where = (col: string) => words.map((_, i) => `${col} like '%' || $${i + 1} || '%'`).join(" and ");
+  const [athletes, clubs] = await Promise.all([
+    query<{ name: string; slug: string; birth_year: number; club: string | null; last_season: number }>(
+      `select a.name, a.slug, a.birth_year, l.club, l.season as last_season
+       from athletes a join lateral (
+         select c.name as club, e.season from results x join races r on r.id = x.race_id join events e on e.id = r.event_id
+         left join clubs c on c.id = x.club_id where x.athlete_id = a.id order by e.date desc limit 1
+       ) l on true
+       where ${where("a.search")} order by (' ' || a.search) like '% ' || $1 || '%' desc, l.season desc, a.name limit 40`,
+      words,
+    ),
+    query<{ name: string; slug: string }>(`select name, slug from clubs where ${where("search")} order by (' ' || search) like '% ' || $1 || '%' desc, name limit 12`, words),
+  ]);
+  return { athletes, clubs };
+}

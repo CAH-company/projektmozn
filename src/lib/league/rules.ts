@@ -1,0 +1,107 @@
+import type { Discipline } from "./types";
+
+const POINTS = [
+  100, 80, 60, 50, 45, 40, 36, 32, 29, 26, 24, 22, 20, 18, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1,
+];
+
+export const pointsForPlace = (place: number | null): number => (place ? (POINTS[place - 1] ?? 0) : 0);
+
+/** Miejsce odpowiadające punktom (gdy znamy tylko punkty z oficjalnego rankingu). */
+export const placeForPoints = (points: number): number | null => {
+  const i = POINTS.indexOf(points);
+  return i < 0 ? null : i + 1;
+};
+
+/** liczba rozegranych edycji → ile najlepszych startów się liczy */
+type Limits = Record<number, number>;
+
+export interface SeasonRules {
+  /** grupy 5–12 (junior A–D) */
+  older: { planned: number; limits: Limits };
+  /** grupy 1–4 (junior E–F) */
+  younger: { planned: number; limits: Limits };
+}
+
+const YOUNGER_7: Limits = { 7: 5, 6: 5, 5: 4, 4: 3, 3: 2 };
+const OLDER_10: Limits = { 10: 7, 9: 6, 8: 6, 7: 5, 6: 4, 5: 3, 3: 2 };
+const RULES_2026: SeasonRules = {
+  older: { planned: 12, limits: { 12: 7, 11: 7, 10: 7, 9: 6, 8: 5, 7: 4, 6: 3, 3: 2 } },
+  younger: { planned: 9, limits: { 9: 5, 8: 5, 7: 5, 6: 4, 5: 3, 4: 2, 3: 2 } },
+};
+
+/** Zasady przepisane z regulaminów poszczególnych sezonów (pkt 8 i 9). */
+export const SEASON_RULES: Record<number, SeasonRules> = {
+  2021: {
+    older: { planned: 9, limits: { 10: 7, 9: 6, 8: 6, 7: 5, 6: 4, 5: 3, 3: 2 } },
+    younger: { planned: 8, limits: { 9: 5, 8: 5, 7: 5, 6: 4, 5: 4, 4: 3, 3: 2 } },
+  },
+  2022: { older: { planned: 10, limits: OLDER_10 }, younger: { planned: 7, limits: YOUNGER_7 } },
+  2023: { older: { planned: 10, limits: OLDER_10 }, younger: { planned: 7, limits: YOUNGER_7 } },
+  2024: { older: { planned: 11, limits: { ...OLDER_10, 11: 7 } }, younger: { planned: 7, limits: YOUNGER_7 } },
+  2025: { older: { planned: 10, limits: OLDER_10 }, younger: { planned: 8, limits: { ...YOUNGER_7, 8: 5 } } },
+  2026: RULES_2026,
+  2027: RULES_2026,
+};
+
+const LATEST = Math.max(...Object.keys(SEASON_RULES).map(Number));
+
+export const rulesFor = (season: number): SeasonRules => SEASON_RULES[season] ?? SEASON_RULES[LATEST];
+
+export const isSlalom = (d: Discipline): boolean => d === "SL" || d === "SL-KL";
+
+/**
+ * PDF nie podaje konkurencji. Domyślnie: dwa przejazdy = slalom (u najmłodszych kombi race), jeden = gigant.
+ * Wyjątki, np. slalom w jednym przejeździe przy słabych warunkach, admin zaznacza ręcznie przy dodawaniu.
+ */
+export function defaultDiscipline(group: number, runs: number): Discipline {
+  if (runs < 2) return "GS";
+  return group <= 4 ? "KR" : group <= 6 ? "SL-KL" : "SL";
+}
+
+/** „Slalom gigant, slalom, slalom (kolanówki)” */
+export function disciplineList(list: Discipline[]) {
+  const text = list.map((d) => DISCIPLINES[d].toLowerCase()).join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Grupy, które jednego dnia jadą tę samą konkurencję. */
+export const BANDS = [
+  { id: "old", label: "Grupy 7–12", from: 7, to: 12, options: ["GS", "SL"] },
+  { id: "mid", label: "Grupy 5–6", from: 5, to: 6, options: ["GS", "SL-KL"] },
+  { id: "young", label: "Grupy 1–4", from: 1, to: 4, options: ["GS", "KR"] },
+] as const satisfies { id: string; label: string; from: number; to: number; options: Discipline[] }[];
+export type BandId = (typeof BANDS)[number]["id"];
+export const bandOf = (group: number) => BANDS.find((b) => group >= b.from && group <= b.to)!;
+
+/**
+ * Ile najlepszych startów liczy się do generalki.
+ * W trakcie sezonu obowiązuje limit z pełnego kalendarza; dopiero po zakończeniu
+ * limit wynika z liczby faktycznie rozegranych edycji.
+ */
+export function bestOf(season: number, group: number, held: number, finished: boolean): number {
+  const r = group <= 4 ? rulesFor(season).younger : rulesFor(season).older;
+  const full = r.limits[r.planned];
+  if (!finished) return full;
+  return r.limits[held] ?? (held > r.planned ? full : Math.min(held, full));
+}
+
+/** Klasyfikacja slalomowa: 3/4, 3/3, 2/2. */
+export const SL_BEST_OF = 3;
+
+const LETTERS = ["F", "E", "D", "C", "B", "A"];
+const AGES = ["U8", "U10", "U12", "U14", "U16", "U18/U21"];
+export const GROUPS = Array.from({ length: 12 }, (_, i) => i + 1);
+export const groupLetter = (g: number) => LETTERS[Math.ceil(g / 2) - 1];
+export const groupAge = (g: number) => AGES[Math.ceil(g / 2) - 1];
+export const groupCode = (g: number) => `K${String(g).padStart(2, "0")}`;
+export const isGirls = (g: number) => g % 2 === 1;
+export const groupName = (g: number) =>
+  `Junior ${groupLetter(g)} (${groupAge(g)}), ${isGirls(g) ? "dziewczęta" : "chłopcy"}`;
+
+export const DISCIPLINES: Record<Discipline, string> = {
+  GS: "Slalom gigant",
+  SL: "Slalom",
+  "SL-KL": "Slalom (kolanówki)",
+  KR: "Kombi race",
+  PSL: "Slalom równoległy",
+};

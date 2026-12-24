@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #166dd6;
+  --color-deep: #1257ab;
+  --color-night: #0b2f5e;
+  --color-ice: #42f7f7;
+  --color-coral: #f69275;
+  --color-snow: #f4f8fd;
+  --color-line: #d9e4f1;
+  --color-ink: #14243a;
+  --color-mute: #56677d;
+  --font-sans: var(--font-body), system-ui, sans-serif;
+  --font-head: var(--font-heading), var(--font-body), sans-serif;
+}
+
+html {
+  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--color-snow);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-head);
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+@utility num {
+  font-family: var(--font-head);
+  font-variant-numeric: tabular-nums;
+}
+
+@utility card {
+  background: #fff;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+}
+
+@utility field {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 16px;
+  background: #fff;
+  border: 1px solid #a9bbd0;
+  border-radius: 8px;
+}
+
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 18px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--color-brand);
+  border-radius: 8px;
+  cursor: pointer;
+  &:hover {
+    background: var(--color-deep);
+  }
+  &:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+}
+
+/* przewijany pasek filtrów */
+@utility scroller {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  a,
+  button {
+    transition:
+      background-color 0.15s,
+      color 0.15s;
+  }
+}
