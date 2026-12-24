@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { gap, plural, seasonLabel, time } from "../format";
-import { clubKey, personKey, slugify } from "./names";
-import { bestOf, defaultDiscipline, pointsForPlace } from "./rules";
+import { summarize } from "../stats";
+import { clubKey, givenNames, orderName, personKey, slugify } from "./names";
+import { bestOf, defaultDiscipline, groupName, groupYears, pointsForPlace } from "./rules";
 import { rank, tally } from "./standings";
 
 describe("punkty", () => {
@@ -50,5 +51,31 @@ describe("format", () => {
     expect(gap(3900, 3835)).toBe("+0,65");
     expect([1, 3, 5, 12, 22].map((n) => plural(n, "start", "starty", "startów"))).toEqual(["1 start", "3 starty", "5 startów", "12 startów", "22 starty"]);
     expect(seasonLabel(2027)).toBe("2026/27");
+  });
+});
+
+describe("kategorie", () => {
+  it("nazwy i roczniki zgodne z OFLA 2022 i 2026", () => {
+    expect(groupName(7)).toBe("Junior C, dziewczęta");
+    expect([1, 3, 5, 7, 9, 11].map((g) => groupYears(2022, g))).toEqual([[2014, 2016], [2012, 2013], [2010, 2011], [2008, 2009], [2006, 2007], [2002, 2005]]);
+    expect(groupYears(2026, 8)).toEqual([2012, 2013]);
+  });
+});
+
+describe("kolejność nazwiska i imienia", () => {
+  const given = givenNames(["Xa Ala", "Xb Ala", "Xc Ala", "Xd Ala", "Ala Xe"]);
+  it("odwraca tylko pewne przypadki", () => {
+    expect(orderName("Ala Xe", given)).toBe("Xe Ala");
+    expect(orderName("Xa Ala", given)).toBe("Xa Ala");
+    expect(orderName("Nieznane Slowo", given)).toBe("Nieznane Slowo");
+    expect(orderName("Xa - Xb Ala", given)).toBe("Xa-Xb Ala");
+  });
+});
+
+describe("statystyki", () => {
+  const s = (place: number | null, o = {}) => ({ kind: "liga", discipline: "GS" as const, status: place ? ("OK" as const) : ("DNF" as const), place, total: place ? 10000 + place * 100 : null, best: 10000, points: 0, ...o });
+  it("średnie miejsce tylko z ukończonych, bez OFLA i DNS", () => {
+    const r = summarize([s(1, { total: 10000 }), s(4), s(null), s(2, { kind: "ofla" }), s(null, { status: "DNS" as const })]);
+    expect([r.starts, r.finished, r.avgPlace, r.bestPlace, r.wins, r.podiums, r.avgLoss]).toEqual([3, 2, 2.5, 1, 1, 1, 2]);
   });
 });

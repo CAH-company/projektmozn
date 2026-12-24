@@ -88,20 +88,26 @@ export function bestOf(season: number, group: number, held: number, finished: bo
 /** Klasyfikacja slalomowa: 3/4, 3/3, 2/2. */
 export const SL_BEST_OF = 3;
 
-const LETTERS = ["F", "E", "D", "C", "B", "A"];
-const AGES = ["U8", "U10", "U12", "U14", "U16", "U18/U21"];
+export const LETTERS = ["F", "E", "D", "C", "B", "A"];
 export const GROUPS = Array.from({ length: 12 }, (_, i) => i + 1);
 export const groupLetter = (g: number) => LETTERS[Math.ceil(g / 2) - 1];
-export const groupAge = (g: number) => AGES[Math.ceil(g / 2) - 1];
+/** „Junior C” */
+export const junior = (g: number) => `Junior ${groupLetter(g)}`;
+/** Roczniki kategorii w danym sezonie, np. 2027 i junior C → [2013, 2014]. */
+export function groupYears(season: number, g: number): [number, number] {
+  const i = Math.ceil(g / 2) - 1;
+  const oldest = season - [8, 10, 12, 14, 16, 20][i];
+  return [oldest, oldest + (i === 0 ? 2 : i === 5 ? 3 : 1)];
+}
 export const groupCode = (g: number) => `K${String(g).padStart(2, "0")}`;
 export const isGirls = (g: number) => g % 2 === 1;
 export const groupName = (g: number) =>
-  `Junior ${groupLetter(g)} (${groupAge(g)}), ${isGirls(g) ? "dziewczęta" : "chłopcy"}`;
+  `${junior(g)}, ${isGirls(g) ? "dziewczęta" : "chłopcy"}`;
 
 export const DISCIPLINES: Record<Discipline, string> = {
   GS: "Slalom gigant",
   SL: "Slalom",
-  "SL-KL": "Slalom (kolanówki)",
+  "SL-KL": "Slalom kolanówki",
   KR: "Kombi race",
   PSL: "Slalom równoległy",
 };

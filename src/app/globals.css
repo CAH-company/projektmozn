@@ -3,15 +3,16 @@
 @theme {
   --color-brand: #166dd6;
   --color-deep: #1257ab;
-  --color-night: #0b2f5e;
+  --color-night: #0a2547;
   --color-ice: #42f7f7;
   --color-coral: #f69275;
-  --color-snow: #f4f8fd;
-  --color-line: #d9e4f1;
-  --color-ink: #14243a;
-  --color-mute: #56677d;
-  --font-sans: var(--font-body), system-ui, sans-serif;
-  --font-head: var(--font-heading), var(--font-body), sans-serif;
+  --color-snow: #eef3f9;
+  --color-line: #dbe4ee;
+  --color-ink: #0f1f33;
+  --color-mute: #55667b;
+  --color-gate: #d8343f;
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 html {
@@ -20,16 +21,19 @@ html {
 }
 
 body {
-  background: var(--color-snow);
+  background: #fff;
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 @layer base {
   h1,
   h2,
   h3 {
-    font-family: var(--font-head);
+    font-weight: 750;
+    font-stretch: 112%;
+    line-height: 1.15;
     text-wrap: balance;
   }
   :focus-visible {
@@ -39,15 +43,22 @@ body {
   }
 }
 
-@utility num {
-  font-family: var(--font-head);
-  font-variant-numeric: tabular-nums;
+/* szerokość treści */
+@utility wrap {
+  width: 100%;
+  max-width: 68rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
 }
 
-@utility card {
+/* lista wyników: od krawędzi do krawędzi na telefonie */
+@utility sheet {
+  margin-inline: -1rem;
+  border-block: 1px solid var(--color-line);
   background: #fff;
-  border: 1px solid var(--color-line);
-  border-radius: 12px;
+  @variant md {
+    margin-inline: 0;
+  }
 }
 
 @utility field {
@@ -55,24 +66,29 @@ body {
   min-height: 44px;
   padding: 8px 12px;
   font-size: 16px;
+  color: var(--color-ink);
   background: #fff;
-  border: 1px solid #a9bbd0;
-  border-radius: 8px;
+  border: 1px solid #9fb2c8;
+  border-radius: 6px;
 }
 
 @utility btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   min-height: 44px;
   padding: 8px 18px;
-  font-weight: 600;
+  font-weight: 650;
   color: #fff;
   background: var(--color-brand);
-  border-radius: 8px;
+  border-radius: 6px;
   cursor: pointer;
   &:hover {
     background: var(--color-deep);
+  }
+  &:active {
+    transform: scale(0.98);
   }
   &:disabled {
     opacity: 0.6;
@@ -80,22 +96,80 @@ body {
   }
 }
 
-/* przewijany pasek filtrów */
-@utility scroller {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  &::-webkit-scrollbar {
-    display: none;
+@utility link {
+  color: var(--color-brand);
+  font-weight: 600;
+  text-underline-offset: 3px;
+  &:hover {
+    text-decoration: underline;
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  a,
-  button {
-    transition:
-      background-color 0.15s,
-      color 0.15s;
+/* pole panelu admina */
+@utility card {
+  background: #fff;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+}
+@utility num {
+  font-weight: 650;
+}
+
+/* --- ruch --- */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.stagger > * {
+  animation: rise 0.35s var(--ease-out) backwards;
+  animation-delay: calc(min(var(--i, 0), 14) * 22ms);
+}
+.grow {
+  transform-origin: left;
+  animation: grow 0.7s var(--ease-out) backwards;
+  animation-delay: calc(min(var(--i, 0), 14) * 22ms);
+}
+.draw {
+  stroke-dasharray: 1;
+  animation: draw 1.6s var(--ease-out) backwards;
+}
+.pop {
+  animation: pop 0.4s var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 110ms + 150ms);
+}
+
+/* wyniki przygasają, gdy filtr czeka na dane */
+.results {
+  transition: opacity 0.15s;
+}
+body:has([data-pending="true"]) .results {
+  opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

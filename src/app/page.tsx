@@ -1,12 +1,17 @@
+import { ArrowRightIcon, CalendarBlankIcon, UsersThreeIcon } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
+import { Course, CourseStrip } from "@/components/course";
+import { PairTable } from "@/components/pair-table";
 import { Place, SearchForm } from "@/components/ui";
+import { genderOf } from "@/lib/filters";
 import { eventName, longDate, number, plural, seasonLabel } from "@/lib/format";
-import { disciplineList, GROUPS, groupAge, isGirls } from "@/lib/league/rules";
+import { disciplineList, groupLetter, GROUPS } from "@/lib/league/rules";
 import { getClubStandings, getLatestEvent, getLeaders, getWinners } from "@/lib/server/queries";
 
 const More = ({ href, children }: { href: string; children: React.ReactNode }) => (
-  <Link href={href} className="font-medium text-brand underline-offset-2 hover:underline">
+  <Link href={href} className="link group inline-flex min-h-11 items-center gap-1.5">
     {children}
+    <ArrowRightIcon size={18} weight="bold" className="transition-transform group-hover:translate-x-1" aria-hidden />
   </Link>
 );
 
@@ -18,83 +23,71 @@ export default async function Home() {
     getClubStandings(event.season, "gen", GROUPS),
     getLeaders(event.season),
   ]);
+  const cat = (g: number) => `kat=${groupLetter(g)}&plec=${genderOf(g)}`;
 
   return (
-    <div className="space-y-10">
-      <section className="-mx-4 -mt-6 bg-brand px-4 py-9 text-white md:mx-0 md:mt-0 md:rounded-xl md:px-8">
-        <h1 className="text-4xl leading-tight font-bold md:text-5xl">Znajdź zawodnika Ligi MOZN</h1>
-        <p className="mt-2 mb-5 max-w-prose">Starty, statystyki i rankingi od sezonu 2020/21.</p>
-        <div className="max-w-xl">
-          <SearchForm />
+    <>
+      <section className="relative overflow-hidden bg-night text-white">
+        <div className="wrap relative pt-8 pb-6 md:py-20">
+          <Course className="absolute top-0 right-4 h-full max-md:hidden" />
+          <div className="relative max-w-xl">
+            <h1 className="text-4xl md:text-6xl">Wyniki Ligi MOZN</h1>
+            <p className="mt-3 mb-6 max-w-sm text-lg text-white/85">Każdy start, czas i punkt od sezonu 2020/21.</p>
+            <SearchForm />
+          </div>
         </div>
+        <CourseStrip className="w-full pb-4 md:hidden" />
       </section>
 
-      <section>
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-2xl font-bold">
-            Ostatnie zawody: {eventName(event)}, {event.place}
+      <div className="wrap space-y-12 pt-8">
+        <section>
+          <h2 className="text-2xl md:text-3xl">
+            {eventName(event)}, {event.place}
           </h2>
-          <More href={`/zawody/${event.id}`}>Pełne wyniki</More>
-        </div>
-        <p className="mb-3 text-mute">
-          {longDate(event.date)}, {plural(event.starters, "startujący", "startujących", "startujących")}.{" "}
-          {disciplineList(event.disciplines)}.
-        </p>
-        <ul className="grid gap-x-6 sm:grid-cols-2">
-          {winners.map((w) => (
-            <li key={`${w.group_no}-${w.slug}`} className="flex items-baseline gap-3 border-b border-line py-2">
-              <Link href={`/zawody/${event.id}?gr=${w.group_no}`} className="w-28 shrink-0 text-sm text-mute hover:text-brand">
-                {groupAge(w.group_no)} {isGirls(w.group_no) ? "dz." : "chł."}
-              </Link>
-              <span className="min-w-0">
-                <Link href={`/zawodnik/${w.slug}`} className="font-semibold hover:text-brand">
-                  {w.athlete}
-                </Link>{" "}
-                <span className="text-sm text-mute">{w.club}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-mute">
+            <span className="inline-flex items-center gap-1.5">
+              <CalendarBlankIcon size={18} aria-hidden />
+              {longDate(event.date)}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <UsersThreeIcon size={18} aria-hidden />
+              {plural(event.starters, "startujący", "startujących", "startujących")}
+            </span>
+          </p>
+          <p className="mt-1 mb-3 text-mute">{disciplineList(event.disciplines)}. Zwycięzcy kategorii:</p>
+          <PairTable
+            rows={winners.map((w) => ({ ...w, detail: w.club ?? "bez klubu" }))}
+            href={(g) => `/zawody/${event.id}?kat=${groupLetter(g)}&plec=w`}
+          />
+          <More href={`/zawody/${event.id}`}>Wszystkie czasy</More>
+        </section>
 
-      <div className="grid gap-10 md:grid-cols-2">
-        <section>
-          <div className="mb-3 flex items-baseline justify-between gap-2">
-            <h2 className="text-2xl font-bold">Kluby {seasonLabel(event.season)}</h2>
-            <More href="/kluby">Cały ranking</More>
-          </div>
-          <ol className="card divide-y divide-line">
-            {clubs.slice(0, 8).map((c) => (
-              <li key={c.id} className="flex items-center gap-3 px-3 py-2">
-                <Place n={c.place} />
-                <Link href={`/klub/${c.slug}`} className="min-w-0 flex-1 font-semibold hover:text-brand">
-                  {c.name}
-                </Link>
-                <span className="num text-xl font-bold">{number(c.total)}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-        <section>
-          <div className="mb-3 flex items-baseline justify-between gap-2">
-            <h2 className="text-2xl font-bold">Liderzy {seasonLabel(event.season)}</h2>
-            <More href="/ranking">Cały ranking</More>
-          </div>
-          <ul className="card divide-y divide-line">
-            {leaders.map((l) => (
-              <li key={`${l.group_no}-${l.slug}`} className="flex items-baseline gap-3 px-3 py-2">
-                <Link href={`/ranking?gr=${l.group_no}`} className="w-24 shrink-0 text-sm text-mute hover:text-brand">
-                  {groupAge(l.group_no)} {isGirls(l.group_no) ? "dz." : "chł."}
-                </Link>
-                <Link href={`/zawodnik/${l.slug}`} className="min-w-0 flex-1 font-semibold hover:text-brand">
-                  {l.athlete}
-                </Link>
-                <span className="num text-lg font-bold">{l.total}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <div className="grid gap-12 md:grid-cols-2 md:gap-10">
+          <section>
+            <h2 className="mb-3 text-2xl">Liderzy {seasonLabel(event.season)}</h2>
+            <PairTable
+              rows={leaders.map((l) => ({ ...l, detail: plural(l.total, "punkt", "punkty", "punktów") }))}
+              href={(g) => `/ranking?${cat(g)}`}
+            />
+            <More href="/ranking">Ranking indywidualny</More>
+          </section>
+          <section>
+            <h2 className="mb-3 text-2xl">Kluby {seasonLabel(event.season)}</h2>
+            <ol className="sheet stagger divide-y divide-line">
+              {clubs.slice(0, 8).map((c, i) => (
+                <li key={c.id} style={{ "--i": i } as React.CSSProperties} className="flex items-center gap-3 px-4 py-2.5">
+                  <Place n={c.place} />
+                  <Link href={`/klub/${c.slug}`} prefetch={false} className="min-w-0 flex-1 font-bold hover:text-brand">
+                    {c.name}
+                  </Link>
+                  <span className="text-lg font-bold">{number(c.total)}</span>
+                </li>
+              ))}
+            </ol>
+            <More href="/kluby">Ranking klubów</More>
+          </section>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

@@ -1,5 +1,5 @@
 import type { Db } from "../db";
-import { clubKey, editDistance, personKey, searchText, slugify } from "../league/names";
+import { clubKey, editDistance, givenNames, orderName, personKey, searchText, slugify } from "../league/names";
 import { parseResultsPdf } from "../league/parse-results";
 import { bandOf, defaultDiscipline, groupCode, isGirls, pointsForPlace, type BandId } from "../league/rules";
 import type { Discipline, ParsedGroup, ParsedResult } from "../league/types";
@@ -236,6 +236,7 @@ export async function publish(db: Db, input: PublishInput): Promise<number> {
     }
 
     const chosen = new Map<string, number>();
+    const given = givenNames((await t.query<{ name: string }>("select name from athletes")).map((r) => r.name));
     for (const a of p.athletes) {
       const choice = input.choices[a.field] ?? a.suggested;
       const girl = isGirls(a.group);
@@ -243,7 +244,7 @@ export async function publish(db: Db, input: PublishInput): Promise<number> {
       if (choice === "new") {
         const [row] = await t.query<{ id: number }>(
           "insert into athletes (slug, name, birth_year, girl, search) values ($1, $2, $3::int, $4::boolean, $5) returning id",
-          [await freeSlug(t, "athletes", a.name), a.name, a.birthYear, girl, searchText(a.name)],
+          [await freeSlug(t, "athletes", a.name), orderName(a.name, given), a.birthYear, girl, searchText(a.name)],
         );
         id = row.id;
       }

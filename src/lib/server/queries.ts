@@ -3,7 +3,7 @@ import { query } from "../db";
 import { searchText } from "../league/names";
 import type { Discipline, Status } from "../league/types";
 
-export type Category = "gen" | "sl";
+export type Category = "gen" | "sl" | "gs";
 export type EventKind = "liga" | "ofla";
 
 export interface Season {
@@ -49,6 +49,7 @@ export const getRaces = (eventId: number) =>
   );
 
 export interface ResultRow {
+  group_no: number;
   athlete: string;
   slug: string;
   birth_year: number;
@@ -63,14 +64,14 @@ export interface ResultRow {
   points: number;
   note: string | null;
 }
-export const getResults = (raceId: number) =>
+export const getResults = (raceIds: number[]) =>
   query<ResultRow>(
-    `select a.name as athlete, a.slug, a.birth_year, c.name as club, c.slug as club_slug,
+    `select r.group_no, a.name as athlete, a.slug, a.birth_year, c.name as club, c.slug as club_slug,
        x.bib, x.status, x.place, x.run1, x.run2, x.total, x.points, x.note
-     from results x join athletes a on a.id = x.athlete_id left join clubs c on c.id = x.club_id
-     where x.race_id = $1::int
+     from results x join races r on r.id = x.race_id join athletes a on a.id = x.athlete_id left join clubs c on c.id = x.club_id
+     where x.race_id in (select value::int from json_array_elements_text($1::text::json))
      order by x.place nulls last, case x.status when 'DNF' then 1 when 'DSQ' then 2 else 3 end, x.bib, a.name`,
-    [raceId],
+    [JSON.stringify(raceIds)],
   );
 
 export const getWinners = (eventId: number) =>
@@ -81,7 +82,11 @@ export const getWinners = (eventId: number) =>
     [eventId],
   );
 
+const GROUP_LIST = "in (select value::int from json_array_elements_text($3::text::json))";
+const IN_CATEGORY = "($2 = 'gen' or ($2 = 'sl' and r.discipline in ('SL', 'SL-KL')) or ($2 = 'gs' and r.discipline = 'GS'))";
+
 export interface StandingRow {
+  group_no: number;
   athlete_id: number;
   place: number;
   athlete: string;
@@ -92,31 +97,31 @@ export interface StandingRow {
   total: number;
   counted: number[];
 }
-export const getStandings = (season: number, category: Category, group: number) =>
+export const getStandings = (season: number, category: Category, groups: number[]) =>
   query<StandingRow>(
-    `select s.athlete_id, s.place, a.name as athlete, a.slug, a.birth_year, c.name as club, c.slug as club_slug, s.total, s.counted
+    `select s.group_no, s.athlete_id, s.place, a.name as athlete, a.slug, a.birth_year, c.name as club, c.slug as club_slug, s.total, s.counted
      from standings s join athletes a on a.id = s.athlete_id left join clubs c on c.id = s.club_id
-     where s.season = $1::int and s.category = $2 and s.group_no = $3::int
-     order by s.place, a.name`,
-    [season, category, group],
+     where s.season = $1::int and s.category = $2 and s.group_no ${GROUP_LIST}
+     order by s.total desc, a.name`,
+    [season, category, JSON.stringify(groups)],
   );
 
 /** Punkty zawodników grupy w kolejnych edycjach. */
-export const getGroupPoints = (season: number, category: Category, group: number) =>
+export const getGroupPoints = (season: number, category: Category, groups: number[]) =>
   query<{ athlete_id: number; no: number; points: number }>(
     `select x.athlete_id, e.no, x.points
      from results x join races r on r.id = x.race_id join events e on e.id = r.event_id
-     where e.season = $1::int and e.kind = 'liga' and r.group_no = $2::int and x.status <> 'DNS'
-       and ($3 = 'gen' or r.discipline in ('SL', 'SL-KL'))`,
-    [season, group, category],
+     where e.season = $1::int and e.kind = 'liga' and r.group_no ${GROUP_LIST} and x.status <> 'DNS'
+       and ${IN_CATEGORY}`,
+    [season, category, JSON.stringify(groups)],
   );
 
-export const getGroupEvents = (season: number, category: Category, group: number) =>
-  query<{ no: number; id: number; discipline: Discipline }>(
-    `select e.no, e.id, r.discipline from races r join events e on e.id = r.event_id
-     where e.season = $1::int and e.kind = 'liga' and r.group_no = $2::int and ($3 = 'gen' or r.discipline in ('SL', 'SL-KL'))
+export const getGroupEvents = (season: number, category: Category, groups: number[]) =>
+  query<{ no: number; id: number; place: string }>(
+    `select distinct e.no, e.id, e.place from races r join events e on e.id = r.event_id
+     where e.season = $1::int and e.kind = 'liga' and r.group_no ${GROUP_LIST} and ${IN_CATEGORY}
      order by e.no`,
-    [season, group, category],
+    [season, category, JSON.stringify(groups)],
   );
 
 export interface ClubStanding {
@@ -171,6 +176,8 @@ export interface AthleteStart {
   club_slug: string | null;
   status: Status;
   place: number | null;
+  run1: number | null;
+  run2: number | null;
   total: number | null;
   points: number;
   note: string | null;
@@ -181,7 +188,7 @@ export interface AthleteStart {
 export const getAthleteStarts = (id: number) =>
   query<AthleteStart>(
     `select e.id as event_id, e.season, e.kind, e.no, to_char(e.date, 'YYYY-MM-DD') as date, e.place as venue,
-       r.group_no, r.discipline, c.name as club, c.slug as club_slug, x.status, x.place, x.total, x.points, x.note,
+       r.group_no, r.discipline, c.name as club, c.slug as club_slug, x.status, x.place, x.run1, x.run2, x.total, x.points, x.note,
        (select min(y.total) from results y where y.race_id = r.id) as best,
        (select count(*)::int from results y where y.race_id = r.id and y.status <> 'DNS') as starters
      from results x join races r on r.id = x.race_id join events e on e.id = r.event_id left join clubs c on c.id = x.club_id

@@ -12,7 +12,7 @@ interface Row {
   points: number;
 }
 
-/** Przelicza generalkę i klasyfikację SL całego sezonu. Klubowa jest sumą tych wierszy. */
+/** Przelicza generalkę oraz klasyfikacje slalomu i giganta całego sezonu. Klubowa jest sumą tych wierszy. */
 export async function recomputeSeason(db: Db, season: number) {
   const [info] = await db.query<{ finished: boolean }>("select finished from seasons where year = $1", [season]);
   const rows = await db.query<Row>(
@@ -24,15 +24,17 @@ export async function recomputeSeason(db: Db, season: number) {
   );
 
   const out: object[] = [];
-  for (const category of ["gen", "sl"] as const) {
+  for (const category of ["gen", "sl", "gs"] as const) {
     const byGroup = new Map<number, Row[]>();
     for (const r of rows) {
       if (category === "sl" && !isSlalom(r.discipline)) continue;
+      if (category === "gs" && r.discipline !== "GS") continue;
       byGroup.set(r.group_no, [...(byGroup.get(r.group_no) ?? []), r]);
     }
     for (const [group, list] of byGroup) {
       const held = new Set(list.map((r) => r.no)).size;
-      const best = category === "sl" ? SL_BEST_OF : bestOf(season, group, held, info.finished);
+      // Regulamin nie zna klasyfikacji giganta, więc sumujemy w niej wszystkie starty.
+      const best = category === "gs" ? held : category === "sl" ? SL_BEST_OF : bestOf(season, group, held, info.finished);
       const starts = new Map<number, Start[]>();
       for (const r of list) {
         const s = starts.get(r.athlete_id) ?? [];

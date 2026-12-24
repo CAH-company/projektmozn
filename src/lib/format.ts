@@ -15,6 +15,9 @@ export function time(cs: number | null): string {
 export const gap = (total: number | null, best: number | null) =>
   total == null || best == null ? null : total === best ? "" : `+${time(total - best)}`;
 
+export const decimal = (n: number | null) =>
+  n == null ? "–" : n.toLocaleString("pl-PL", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
 export const number = (n: number) => n.toLocaleString("pl-PL");
 
 const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV"];

@@ -5,7 +5,7 @@
  */
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { connectLocal, connectPostgres, type Db } from "../src/lib/db";
-import { personKey, searchText, slugify } from "../src/lib/league/names";
+import { givenNames, orderName, personKey, searchText, slugify } from "../src/lib/league/names";
 import { recomputeSeason } from "../src/lib/server/recompute";
 import { CLUB_ALIASES, loadHistory, top } from "./history";
 
@@ -74,6 +74,7 @@ async function main() {
     await insert(t, "club_aliases", [...aliases].map(([key, club_id]) => ({ key, club_id })));
 
     const slugs = new Set<string>();
+    const given = givenNames(h.athletes.map((a) => top(a.names)));
     const people = new Map<string, Record<string, unknown>>();
     await insert(t, "athletes", h.athletes.map((a) => {
       const id = athleteId.get(a)!;
@@ -82,7 +83,7 @@ async function main() {
         const k = `${key}|${birth_year}|${a.girl}`;
         if (!people.has(k)) people.set(k, { key, birth_year, girl: a.girl, athlete_id: id });
       }
-      return { id, slug: unique(slugify(name), slugs), name, birth_year: top(a.years), girl: a.girl, search: searchText([...a.names.keys()].join(" ") + " " + personKey(name)) };
+      return { id, slug: unique(slugify(name), slugs), name: orderName(name, given), birth_year: top(a.years), girl: a.girl, search: searchText([...a.names.keys()].join(" ") + " " + personKey(name)) };
     }));
     await insert(t, "athlete_aliases", [...people.values()]);
 

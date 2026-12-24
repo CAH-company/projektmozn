@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ClubLink, Empty, GroupPicker, Pills, Place, SeasonPills } from "@/components/ui";
-import { roman, seasonLabel } from "@/lib/format";
-import { bestOf, DISCIPLINES, GROUPS, groupName, SL_BEST_OF } from "@/lib/league/rules";
+import { SeasonSelect, Segments } from "@/components/filters";
+import { ClubLink, Empty, Name, PageHead, Place } from "@/components/ui";
+import { CATEGORIES, GENDERS, genderOf, groupsOf, pickCategory, pickGender, shortYears } from "@/lib/filters";
+import { plural, seasonLabel } from "@/lib/format";
+import { bestOf, LETTERS, SL_BEST_OF } from "@/lib/league/rules";
+import { rank } from "@/lib/league/standings";
 import { pickNumber, type SearchParams } from "@/lib/params";
-import { getGroupEvents, getGroupPoints, getSeasons, getStandings, type Category } from "@/lib/server/queries";
+import { getGroupEvents, getGroupPoints, getSeasons, getStandings } from "@/lib/server/queries";
 
 export const metadata: Metadata = { title: "Ranking indywidualny" };
 
@@ -13,74 +16,113 @@ export default async function Ranking({ searchParams }: { searchParams: SearchPa
   const seasons = await getSeasons();
   if (!seasons.length) return <Empty>Nie ma jeszcze żadnych wyników.</Empty>;
   const season = pickNumber(p.sezon, seasons.map((s) => s.year), seasons[0].year);
-  const category: Category = p.typ === "sl" ? "sl" : "gen";
-  const groups = category === "sl" ? GROUPS.slice(4) : GROUPS;
-  const group = pickNumber(p.gr, groups, 7);
-  const [rows, points, events] = await Promise.all([
-    getStandings(season, category, group),
-    getGroupPoints(season, category, group),
-    getGroupEvents(season, category, group),
+  const typ = pickCategory(p.typ);
+  const plec = pickGender(p.plec, "dz");
+  const letters = typ === "sl" ? LETTERS.slice(2) : LETTERS;
+  const kat = letters.find((l) => l === p.kat) ?? "C";
+  const groups = groupsOf(kat, plec);
+  const [raw, points, events] = await Promise.all([
+    getStandings(season, typ, groups),
+    getGroupPoints(season, typ, groups),
+    getGroupEvents(season, typ, groups),
   ]);
+  const rows = plec === "w" ? rank(raw, (r) => r.total) : raw;
   const finished = seasons.find((s) => s.year === season)!.finished;
-  const best = category === "sl" ? SL_BEST_OF : bestOf(season, group, events.length, finished);
-  const byAthlete = new Map(points.map((x) => [`${x.athlete_id}-${x.no}`, x.points]));
-  const url = (o: { sezon?: number; typ?: Category; gr?: number }) =>
-    `/ranking?sezon=${o.sezon ?? season}&typ=${o.typ ?? category}&gr=${o.gr ?? group}`;
+  const best = typ === "sl" ? SL_BEST_OF : bestOf(season, groups[0], events.length, finished);
+  const pts = new Map(points.map((x) => [`${x.athlete_id}-${x.no}`, x.points]));
+  const url = (o: object) => `/ranking?${new URLSearchParams({ sezon: String(season), typ, plec, kat, ...o })}`;
+  const cols = "grid [grid-template-columns:repeat(var(--n),minmax(0,1fr))] md:[grid-template-columns:repeat(var(--n),2.4rem)]";
+  const line = "grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 px-4 md:grid-cols-[2rem_minmax(0,1fr)_auto_4rem]";
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-3xl font-bold">Ranking indywidualny {seasonLabel(season)}</h1>
-      <div className="space-y-1">
-        <SeasonPills seasons={seasons} active={season} href={(sezon) => url({ sezon })} />
-        <Pills
-          label="Klasyfikacja"
-          items={[
-            { text: "Generalka", active: category === "gen", href: url({ typ: "gen" }) },
-            { text: "Slalom", active: category === "sl", href: url({ typ: "sl", gr: Math.max(5, group) }) },
-          ]}
-        />
-        <GroupPicker groups={groups} active={group} href={(gr) => url({ gr })} />
-      </div>
-      <div>
-        <h2 className="text-xl font-bold">{groupName(group)}</h2>
-        <p className="text-sm text-mute">
-          {finished ? "Liczyło" : "Liczy"} się {best} najlepszych startów. Przekreślone punkty nie wchodzą do sumy.
-        </p>
-      </div>
-      {!rows.length ? (
-        <Empty>W tej klasyfikacji nikt nie ma jeszcze punktów.</Empty>
-      ) : (
-        <ol className="card divide-y divide-line">
-          {rows.map((r) => (
-            <li key={r.athlete_id} className="grid grid-cols-[2rem_1fr_auto] items-center gap-x-3 px-3 py-2.5">
-              <Place n={r.place} />
-              <div className="min-w-0">
-                <Link href={`/zawodnik/${r.slug}`} className="font-semibold hover:text-brand">
-                  {r.athlete}
-                </Link>
-                <p className="text-sm text-mute">
-                  {r.birth_year}, <ClubLink name={r.club} slug={r.club_slug} />
-                </p>
+    <>
+      <PageHead
+        title="Ranking indywidualny"
+        aside={
+          <SeasonSelect
+            options={seasons.map((s) => ({ text: `Sezon ${seasonLabel(s.year)}`, href: url({ sezon: s.year }), active: s.year === season }))}
+          />
+        }
+      />
+      <div className="wrap space-y-5 pt-4">
+        <div className="grid gap-2 md:grid-cols-2">
+          <Segments label="Klasyfikacja" options={CATEGORIES.map((c) => ({ text: c.text, href: url({ typ: c.id }), active: c.id === typ }))} />
+          <Segments label="Płeć" options={GENDERS.map((g) => ({ text: g.text, href: url({ plec: g.id }), active: g.id === plec }))} />
+          <div className="md:col-span-2">
+            <Segments
+              label="Junior"
+              showLabel
+              options={LETTERS.map((l) => ({
+                text: l, sub: shortYears(season, l), href: url({ kat: l }), active: l === kat, disabled: !letters.includes(l),
+              }))}
+            />
+          </div>
+        </div>
+
+        <div>
+          <h2 className="text-xl">
+            Junior {kat}, {GENDERS.find((g) => g.id === plec)!.text.toLowerCase()}
+          </h2>
+          <p className="mt-1 text-sm text-mute">
+            {typ === "gs"
+              ? "Suma punktów ze wszystkich gigantów. To zestawienie nieoficjalne, regulamin zna tylko generalkę i slalom."
+              : `${finished ? "Liczyło" : "Liczy"} się ${best} najlepszych startów. Szare punkty nie wchodzą do sumy.`}
+            {plec === "w" && " Miejsca na wspólnej liście wynikają z sumy punktów, w lidze dziewczęta i chłopcy mają osobne rankingi."}
+          </p>
+        </div>
+
+        <div className="results" style={{ "--n": events.length } as React.CSSProperties}>
+          {!rows.length ? (
+            <Empty>W tej klasyfikacji nikt nie ma jeszcze punktów.</Empty>
+          ) : (
+            <div className="sheet">
+              <div className={`${line} sticky top-0 z-10 border-b border-line bg-snow py-1.5 text-sm font-semibold text-mute`}>
+                <span className="col-span-2 max-md:hidden">Zawodnik</span>
+                <div className={`${cols} text-center max-md:col-start-2 max-md:col-end-4`} aria-label="Numery edycji">
+                  {events.map((e) => (
+                    <Link key={e.no} href={`/zawody/${e.id}?kat=${kat}&plec=${plec}`} title={`Edycja ${e.no}, ${e.place}`} prefetch={false} className="hover:text-brand">
+                      {e.no}
+                    </Link>
+                  ))}
+                </div>
+                <span className="text-right max-md:hidden">Suma</span>
               </div>
-              <span className="num text-2xl font-bold">{r.total}</span>
-              <ul className="col-start-2 col-end-4 mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-sm" aria-label="Punkty w edycjach">
-                {events.map((e) => {
-                  const v = byAthlete.get(`${r.athlete_id}-${e.no}`);
-                  const counted = r.counted.includes(e.no);
-                  return (
-                    <li key={e.no} title={DISCIPLINES[e.discipline]} className={v ? "" : "text-mute/70"}>
-                      <Link href={`/zawody/${e.id}?gr=${group}`} className="hover:text-brand">
-                        <span className="text-mute">{roman(e.no)}</span>{" "}
-                        {v && !counted ? <s className="num text-mute">{v}</s> : <span className="num font-semibold">{v ?? "–"}</span>}
+              <ol key={`${season}${typ}${plec}${kat}`} className="stagger divide-y divide-line">
+                {rows.map((r, i) => (
+                  <li key={r.athlete_id} style={{ "--i": i } as React.CSSProperties} className={`${line} gap-y-1 py-2.5 transition-colors hover:bg-snow`}>
+                    <Place n={r.place} />
+                    <div className="min-w-0 max-md:col-start-2 max-md:row-start-1">
+                      <Link href={`/zawodnik/${r.slug}`} prefetch={false} className="hover:text-brand">
+                        <Name>{r.athlete}</Name>
                       </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </li>
-          ))}
-        </ol>
-      )}
-    </div>
+                      <p className="text-sm text-mute">
+                        {r.birth_year}, <ClubLink name={r.club} slug={r.club_slug} />
+                        {plec === "w" && (genderOf(r.group_no) === "dz" ? ", dziewczęta" : ", chłopcy")}
+                      </p>
+                    </div>
+                    <div className={`${cols} text-center text-sm max-md:[font-stretch:78%] max-md:col-start-2 max-md:col-end-4 max-md:row-start-2`} aria-label="Punkty w edycjach">
+                      {events.map((e) => {
+                        const v = pts.get(`${r.athlete_id}-${e.no}`);
+                        if (v === undefined) return <span key={e.no} aria-hidden />;
+                        const top = v >= 60;
+                        return (
+                          <span key={e.no} className={!r.counted.includes(e.no) ? "text-mute/70" : top ? "font-bold text-brand" : "font-semibold"}>
+                            {v}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    <span className="text-right text-xl font-bold max-md:col-start-3 max-md:row-start-1 md:text-lg">{r.total}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+          <p className="mt-2 text-sm text-mute">
+            {plural(rows.length, "zawodnik z punktami", "zawodników z punktami", "zawodników z punktami")}. Cyfry nad kolumnami to numery edycji.
+          </p>
+        </div>
+      </div>
+    </>
   );
 }
