@@ -37,7 +37,7 @@ async function main() {
     "kluby:", p.clubs.length, "ostrzeżenia:", p.warnings);
   const input = {
     uploadIds, season: 2027, kind: "liga" as const, no: 2, date: p.date!, place: "Grapa-Ski",
-    disciplines: {}, replace: false, choices: {},
+    disciplines: { old: "SL" as const }, replace: false, choices: {},
   };
   const t = Date.now();
   await publish(db, input);

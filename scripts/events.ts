@@ -84,7 +84,7 @@ export const EVENTS: EventDef[] = [
   e(2026, 11, "2026-03-06", "Czorsztyn-Ski", "GS/GS/GS"),
   e(2026, 12, "2026-03-07", "Czorsztyn-Ski", "GS/GS/GS"),
 
-  // Sezon 2027 nie ma jeszcze oficjalnej legendy: konkurencja z liczby przejazdów (defaultDiscipline).
-  e(2027, 1, "2026-12-19", "Grapa-Ski", "GS/SL-KL/GS"),
-  e(2027, 2, "2026-12-20", "Grapa-Ski", "GS/SL-KL/GS"),
+  // Sezon 2027: slalom, grupy 7–12 wyjątkowo w jednym przejeździe (potwierdzone przez admina).
+  e(2027, 1, "2026-12-19", "Grapa-Ski", "SL/SL-KL/GS"),
+  e(2027, 2, "2026-12-20", "Grapa-Ski", "SL/SL-KL/GS"),
 ];

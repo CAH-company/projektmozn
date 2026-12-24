@@ -44,3 +44,6 @@ next-env.d.ts
 # dane zrodlowe (zawieraja dane osobowe, nie commitowac)
 /data/
 /.claude/
+
+# stan lokalny Supabase CLI
+/supabase/.temp/
