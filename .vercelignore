@@ -1,0 +1,11 @@
+# Ten plik zastępuje .gitignore przy wysyłce na Vercel, dlatego powtarza najważniejsze wpisy.
+/data
+/node_modules
+/.next
+/.git
+/.claude
+/scripts
+/supabase
+.env*
+*.pdf
+*.tsbuildinfo
