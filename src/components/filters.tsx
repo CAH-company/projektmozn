@@ -67,20 +67,18 @@ export function Tabs({ label, options, fill }: { label: string; options: Option[
 export function SeasonSelect({ options }: { options: Option[] }) {
   const { pending, index, go } = useNav(options);
   return (
-    <label data-pending={pending} className="relative flex shrink-0 items-center border-r border-line pr-3.5 sm:pr-6">
-      <span className="mr-2 text-mute max-sm:sr-only">Sezon</span>
-      <select
-        value={index}
-        onChange={(e) => go(Number(e.target.value))}
-        className="min-h-12 cursor-pointer appearance-none bg-transparent pr-5 font-bold text-ink hover:text-brand max-sm:text-[0.9375rem]"
-      >
-        {options.map((o, i) => (
-          <option key={o.href} value={i}>
-            {o.text}
-          </option>
-        ))}
-      </select>
-      <CaretDownIcon size={14} weight="bold" className="pointer-events-none absolute right-3.5 text-brand sm:right-6" aria-hidden />
-    </label>
+    <div data-pending={pending} className="border-line py-2 max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:border-b max-sm:px-4 sm:border-r sm:pr-6">
+      <label className="relative flex items-center">
+        <span className="pointer-events-none absolute left-4 text-mute">Sezon</span>
+        <select value={index} onChange={(e) => go(Number(e.target.value))} className="season">
+          {options.map((o, i) => (
+            <option key={o.href} value={i}>
+              {o.text}
+            </option>
+          ))}
+        </select>
+        <CaretDownIcon size={20} weight="bold" className="pointer-events-none absolute right-4 text-brand" aria-hidden />
+      </label>
+    </div>
   );
 }

@@ -36,14 +36,14 @@ export function PageHead({ title, facts, children }: { title: string; facts?: Fa
 export function FilterRow({ children, sticky }: { children: React.ReactNode; sticky?: boolean }) {
   return (
     <div className={`border-b border-line bg-white ${sticky ? "sticky top-0 z-20" : ""}`}>
-      <div className="wrap flex flex-wrap items-center gap-x-3.5 sm:gap-x-6 [&>nav.grid]:w-full">{children}</div>
+      <div className="wrap flex flex-wrap items-stretch gap-x-3.5 sm:gap-x-6 [&>nav.grid]:w-full">{children}</div>
     </div>
   );
 }
 
-/** Na telefonie druga linia paska filtrów, na komputerze ta sama. */
+/** Na telefonie i tablecie druga linia paska filtrów, na komputerze ta sama. */
 export const GenderTabs = ({ children }: { children: React.ReactNode }) => (
-  <div className="border-line max-md:-mx-4 max-md:w-[calc(100%+2rem)] max-md:border-t max-md:px-4 md:border-l md:pl-6">{children}</div>
+  <div className="flex border-line max-lg:-mx-4 max-lg:w-[calc(100%+2rem)] max-lg:border-t max-lg:px-4 lg:border-l lg:pl-6">{children}</div>
 );
 
 const MEDAL = ["", "bg-[#f2c230] text-[#3d2c00]", "bg-[#c9d3dd] text-[#1d2935]", "bg-[#d99a66] text-[#351a04]"];

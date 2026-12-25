@@ -118,11 +118,6 @@ body {
     transform: scaleX(0);
   }
 }
-@keyframes draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-}
 
 .stagger > * {
   animation: rise 0.2s var(--ease-out) backwards;
@@ -131,10 +126,6 @@ body {
 .grow {
   transform-origin: left;
   animation: grow 0.35s var(--ease-out) backwards;
-}
-.draw {
-  stroke-dasharray: 1;
-  animation: draw 0.9s var(--ease-out) backwards;
 }
 
 @keyframes raise {
@@ -160,5 +151,62 @@ body:has([data-pending="true"]) .results {
   ::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* wybór sezonu; przeglądarki z base-select dostają też własny wygląd rozwiniętej listy */
+.season {
+  appearance: none;
+  width: 100%;
+  min-width: 14rem;
+  min-height: 3rem;
+  padding: 0 3rem 0 4.75rem;
+  border: 1px solid #9fb2c8;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: var(--color-ink);
+  font-size: 1.25rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.season:hover {
+  border-color: var(--color-brand);
+}
+@supports (appearance: base-select) {
+  .season,
+  .season::picker(select) {
+    appearance: base-select;
+  }
+  .season {
+    align-items: center;
+  }
+  .season::picker-icon {
+    display: none;
+  }
+  .season::picker(select) {
+    margin-top: 0.25rem;
+    padding: 0.25rem;
+    border: 1px solid #9fb2c8;
+    border-radius: 0.5rem;
+    background: #fff;
+    box-shadow: 0 12px 28px rgb(10 37 73 / 0.18);
+  }
+  .season option {
+    min-height: 2.75rem;
+    align-items: center;
+    padding: 0 0.875rem;
+    border-radius: 0.3rem;
+    font-size: 1.0625rem;
+    font-weight: 500;
+  }
+  .season option:is(:hover, :focus-visible) {
+    background: var(--color-snow);
+  }
+  .season option:checked {
+    background: #dcebfd;
+    font-weight: 700;
+  }
+  .season option::checkmark {
+    display: none;
   }
 }

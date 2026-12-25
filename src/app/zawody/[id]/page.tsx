@@ -171,7 +171,7 @@ function Programme({ races }: { races: RaceRow[] }) {
               <p className="mt-1 text-mute">Junior {letters.join(", ")}</p>
             </div>
             {x.races[0].courses.length ? (
-              <Courses courses={x.races[0].courses} discipline={x.races[0].discipline} runs={x.races[0].runs} />
+              <Courses courses={x.races[0].courses} runs={x.races[0].runs} />
             ) : (
               <p className="text-mute">Brak danych o trasie.</p>
             )}
@@ -259,7 +259,9 @@ export default async function EventPage({ params, searchParams }: Props) {
                       : plural(rows.filter((r) => r.status !== "DNS").length, "startujący", "startujących", "startujących")}
                   </p>
                 </div>
-                <Courses courses={group[0].courses} discipline={group[0].discipline} runs={group[0].runs} />
+                <div className="pb-4 md:max-w-2xl">
+                  <Courses courses={group[0].courses} runs={group[0].runs} />
+                </div>
                 {mixed && <p className="text-sm text-mute">Wspólna kolejność według czasu, pod klubem miejsce w swojej grupie.</p>}
                 {bracket && (
                   <>
