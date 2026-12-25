@@ -4,7 +4,7 @@ import { clubKey, editDistance, personKey } from "../src/lib/league/names";
 import { parseIndividualRanking, type OfficialRow } from "../src/lib/league/parse-ranking";
 import { parseResultsPdf } from "../src/lib/league/parse-results";
 import { isGirls, placeForPoints, pointsForPlace } from "../src/lib/league/rules";
-import type { Discipline, ParsedResult } from "../src/lib/league/types";
+import type { Course, Discipline, ParsedResult } from "../src/lib/league/types";
 import { EVENTS } from "./events";
 
 const DIR = "data/pdf";
@@ -80,6 +80,7 @@ export interface Race {
   group: number;
   discipline: Discipline;
   gates: number | null;
+  courses: Course[];
   source: string | null;
   /** true = brak pliku z czasami, miejsca odtworzone z punktów w oficjalnym rankingu */
   fromRanking: boolean;
@@ -155,7 +156,7 @@ export async function loadHistory() {
         races.set(key, null as unknown as Race);
         raw.push({
           kind: "liga", date: event.date, place: event.place, setter: parsed.setter,
-          season, no: event.no, group: g.group, discipline, gates: parsed.gates, fromRanking: false,
+          season, no: event.no, group: g.group, discipline, gates: parsed.gates, courses: parsed.courses, fromRanking: false,
           source: `https://www.mozn.pl/${season}/${sub}${f}`,
           rows: g.results.map((r) => ({ ...r, clubKey: clubOf(r.club) })),
         });
@@ -179,7 +180,7 @@ export async function loadHistory() {
         }
         raw.push({
           kind: "liga", date: event.date, place: event.place, setter: null,
-          season, no: event.no, group, discipline, gates: null, fromRanking: true, source: null,
+          season, no: event.no, group, discipline, gates: null, courses: [], fromRanking: true, source: null,
           rows: scored.map((r) => ({
             name: r.name, club: r.club, clubKey: clubOf(r.club), birthYear: r.birthYear, bib: null, status: "OK",
             place: placeForPoints(r.points[event.no - 1]), run1: null, run2: null, total: null, note: null,
@@ -195,7 +196,7 @@ export async function loadHistory() {
     for (const g of parsed.groups) {
       raw.push({
         kind: "ofla", date: parsed.date!, place: f.place, setter: parsed.setter,
-        season: f.season, no: 1, group: g.group, discipline: "GS", gates: parsed.gates, fromRanking: false,
+        season: f.season, no: 1, group: g.group, discipline: "GS", gates: parsed.gates, courses: parsed.courses, fromRanking: false,
         source: `https://www.mozn.pl/${f.url}`,
         rows: g.results.map((r) => ({ ...r, clubKey: clubOf(r.club) })),
       });

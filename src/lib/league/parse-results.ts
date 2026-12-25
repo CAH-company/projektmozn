@@ -1,5 +1,6 @@
 import { between, readPages, toRows, type Cell } from "./pdf";
-import type { ParsedFile, ParsedGroup, ParsedResult, Status } from "./types";
+import { parseBracket } from "./bracket";
+import type { Course, ParsedFile, ParsedGroup, ParsedResult, Status } from "./types";
 
 const toIsoDate = (s: string) => {
   const m = s.match(/(\d{2})\.(\d{2})\.(\d{4})/);
@@ -20,10 +21,28 @@ function groupFromLabel(text: string): number | null {
   return "FEDCBA".indexOf(letter) * 2 + (girls ? 1 : 2);
 }
 
+/** Nagłówek „Dane techniczne”: lewa kolumna to 1. przejazd, prawa 2. przejazd. */
+export function parseCourses(rows: Cell[][]): Course[] {
+  const value = (label: RegExp, from: number, to: number) => {
+    const row = rows.find((r) => r.some((c) => label.test(c.s)));
+    return row ? between(row, from, to) : "";
+  };
+  return [
+    [100, 330],
+    [420, 700],
+  ]
+    .map(([from, to]) => ({
+      start: value(/^Czas startu/, from, to).match(/^0?(\d{1,2}:\d{2})/)?.[1] ?? null,
+      gates: Number(value(/^Ilość bramek/, from, to).match(/^\d+/)?.[0]) || null,
+      setter: value(/^Ustawiacz/, from, to) || null,
+    }))
+    .filter((c) => c.start || c.gates || c.setter);
+}
+
 type GroupFor = (n: number, kind: ParsedGroup["kind"]) => ParsedGroup;
 
 export async function parseResultsPdf(data: Uint8Array): Promise<ParsedFile> {
-  const file: ParsedFile = { place: null, date: null, gates: null, setter: null, groups: [], warnings: [] };
+  const file: ParsedFile = { place: null, date: null, gates: null, setter: null, courses: [], groups: [], warnings: [] };
   const groupFor: GroupFor = (n, kind) => {
     let g = file.groups.find((x) => x.group === n);
     if (!g) file.groups.push((g = { group: n, kind, label: null, declaredListed: null, declaredStarted: null, results: [] }));
@@ -44,7 +63,9 @@ export async function parseResultsPdf(data: Uint8Array): Promise<ParsedFile> {
       file.warnings.push(`Strona ${index + 1}: nierozpoznany układ, pominięta.`);
       continue;
     }
-    for (const row of toRows(cells)) {
+    const rows = toRows(cells);
+    if (!file.courses.length) file.courses = parseCourses(rows);
+    for (const row of rows) {
       const text = row.map((c) => c.s).join(" ");
 
       if (!file.date && row[0].y > 772 && row[0].y < 795 && toIsoDate(text)) {
@@ -52,8 +73,6 @@ export async function parseResultsPdf(data: Uint8Array): Promise<ParsedFile> {
         file.place = text.replace(/\d{2}\.\d{2}\.\d{4}/, "").trim() || null;
         continue;
       }
-      if (/Ilość bramek/.test(text)) file.gates ??= Number(text.match(/bramek:\s*(\d+)/)?.[1]) || null;
-      if (/Ustawiacz/.test(text)) file.setter ??= between(row, 100, 330) || null;
 
       const code = text.match(/GRUPA:\s*\p{L}*(\d+)/u);
       if (code) {
@@ -87,6 +106,8 @@ export async function parseResultsPdf(data: Uint8Array): Promise<ParsedFile> {
     }
   }
 
+  file.gates = file.courses[0]?.gates ?? null;
+  file.setter = file.courses[0]?.setter ?? null;
   file.groups.sort((a, b) => a.group - b.group);
   file.groups.forEach((g) => validate(g, file.warnings));
   return file;
@@ -141,7 +162,7 @@ function parseBracketPage(cells: Cell[], file: ParsedFile, groupFor: GroupFor) {
   for (const round of ROUNDS) {
     for (const row of toRows(body.filter((c) => c.x >= round.from && c.x < round.to), 4)) {
       const texts = row.map((c) => c.s);
-      const name = texts.find((s) => /^\p{L}/u.test(s) && !/^(Zwycięzca|Nie |DN[FS]|DSQ|Mały)/.test(s));
+      const name = texts.find((s) => /^\p{L}/u.test(s) && !/^(Zwycięzca|Zdyskw|Nie |DN[FS]|DSQ|Mały)/.test(s));
       if (!name) continue;
       let place = round.place;
       if (place === 1) place = (row[0].y < smallFinalY ? 3 : 1) + (texts.includes("Zwycięzca") ? 0 : 1);
@@ -151,6 +172,7 @@ function parseBracketPage(cells: Cell[], file: ParsedFile, groupFor: GroupFor) {
       });
     }
   }
+  group.bracket = parseBracket(cells);
   group.results = [...seen.values()].sort((a, b) => a.place! - b.place!);
 }
 

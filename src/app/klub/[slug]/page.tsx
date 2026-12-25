@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SeasonSelect, Tabs } from "@/components/filters";
-import { Empty, Figures, Name, PageHead, Place } from "@/components/ui";
+import { Empty, FilterRow, Name, PageHead, Place } from "@/components/ui";
 import { GENDERS, genderOf, pickGender } from "@/lib/filters";
 import { number, seasonLabel } from "@/lib/format";
 import { groupLetter, junior } from "@/lib/league/rules";
@@ -42,38 +42,27 @@ export default async function ClubPage({ params, searchParams }: Props) {
     <>
       <PageHead
         title={club.name}
-        aside={
-          <SeasonSelect
-            options={history.map((h) => ({ text: `Sezon ${seasonLabel(h.season)}`, href: url({ sezon: h.season }), active: h.season === season }))}
-          />
-        }
+        facts={[
+          { label: `Ranking klubów ${seasonLabel(season)}`, value: `${now.place}. miejsce` },
+          { label: "Punkty", value: number(now.total) },
+          { label: "Zawodnicy na starcie", value: medals.starters },
+          { label: "Podia", value: medals.first + medals.second + medals.third, note: `w tym zwycięstwa: ${medals.first}` },
+        ]}
       />
-      <div className="wrap space-y-10 pt-4">
-        <div className="results" key={season}>
-          <Figures
-            items={[
-              { value: `${now.place}.`, label: "miejsce klubu" },
-              { value: number(now.total), label: "punktów" },
-              { value: medals.starters, label: "startujących" },
-              { value: medals.first, label: "zwycięstw" },
-              { value: medals.second, label: "drugich miejsc" },
-              { value: medals.third, label: "trzecich miejsc" },
-            ]}
-          />
-        </div>
-
-        <section className="space-y-3">
-          <h2 className="text-xl">Zawodnicy z punktami</h2>
-          <div>
-            <Tabs label="Płeć" options={GENDERS.map((g) => ({ text: g.text, href: url({ plec: g.id }), active: g.id === plec }))} />
-          </div>
+      <FilterRow>
+        <SeasonSelect options={history.map((h) => ({ text: seasonLabel(h.season), href: url({ sezon: h.season }), active: h.season === season }))} />
+        <Tabs label="Płeć" options={GENDERS.map((g) => ({ text: g.text, href: url({ plec: g.id }), active: g.id === plec }))} />
+      </FilterRow>
+      <div className="wrap space-y-12 pt-6">
+        <section>
+          <h2 className="mb-1 text-xl md:text-2xl">Zawodnicy z punktami</h2>
           <div className="results">
             {!members.length ? (
               <Empty>Nikt z tej grupy nie ma punktów w tym sezonie.</Empty>
             ) : (
-              <ul key={`${season}${plec}`} className="sheet stagger divide-y divide-line">
+              <ul key={`${season}${plec}`} className="stagger divide-y divide-line">
                 {members.map((m, i) => (
-                  <li key={`${m.slug}-${m.group_no}`} style={{ "--i": i } as React.CSSProperties} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-snow">
+                  <li key={`${m.slug}-${m.group_no}`} style={{ "--i": i } as React.CSSProperties} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5">
                     <div className="min-w-0">
                       <Link href={`/zawodnik/${m.slug}`} prefetch={false} className="hover:text-brand">
                         <Name>{m.athlete}</Name>
@@ -98,10 +87,10 @@ export default async function ClubPage({ params, searchParams }: Props) {
         </section>
 
         <section>
-          <h2 className="mb-3 text-xl">Sezon po sezonie</h2>
-          <ul className="sheet stagger divide-y divide-line">
+          <h2 className="mb-1 text-xl md:text-2xl">Sezon po sezonie</h2>
+          <ul className="stagger divide-y divide-line">
             {history.map((h, i) => (
-              <li key={h.season} style={{ "--i": i } as React.CSSProperties} className="grid grid-cols-[2rem_4.5rem_minmax(0,1fr)_4rem] items-center gap-3 px-4 py-2.5">
+              <li key={h.season} style={{ "--i": i } as React.CSSProperties} className="grid grid-cols-[2rem_4.5rem_minmax(0,1fr)_4rem] items-center gap-3 py-2.5">
                 <Place n={h.place} />
                 <span className="font-bold">{seasonLabel(h.season)}</span>
                 <div className="grow h-3 bg-brand" style={{ width: `${Math.max(1, (h.total / max) * 100)}%`, "--i": i } as React.CSSProperties} />

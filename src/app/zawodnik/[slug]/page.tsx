@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Tabs, SeasonSelect } from "@/components/filters";
 import { FormChart, type FormPoint } from "@/components/form-chart";
-import { Empty, Figures, PageHead, Place } from "@/components/ui";
+import { Empty, Figures, FilterRow, PageHead, Place, type Fact } from "@/components/ui";
 import { CATEGORIES, genderOf } from "@/lib/filters";
 import { decimal, eventName, gap, plural, seasonLabel, shortDate, time } from "@/lib/format";
 import { DISCIPLINES, groupFor, groupLetter, groupYears, isSlalom, junior } from "@/lib/league/rules";
@@ -21,17 +21,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 const STATUS = { OK: "", DNF: "nie ukończył(a)", DSQ: "dyskwalifikacja", DNS: "brak startu" };
 const TYPES = [
-  { id: "all", text: "Wszystkie", test: () => true },
+  { id: "all", text: "Razem", test: () => true },
   { id: "gs", text: "Gigant", test: (s: AthleteStart) => s.discipline === "GS" },
   { id: "sl", text: "Slalom", test: (s: AthleteStart) => isSlalom(s.discipline) },
 ];
 
 function History({ starts }: { starts: AthleteStart[] }) {
   const line =
-    "grid grid-cols-[2rem_minmax(0,1fr)_auto_2rem] gap-x-3 px-4 md:grid-cols-[2rem_minmax(0,1fr)_6rem_6rem_6rem_5rem_4rem_3rem]";
+    "grid grid-cols-[2rem_minmax(0,1fr)_auto_2rem] gap-x-3 md:grid-cols-[2rem_minmax(0,1fr)_6rem_6rem_6rem_5rem_4rem_3rem]";
   return (
-    <div className="sheet">
-      <div className={`${line} border-b border-line bg-snow py-1.5 text-sm font-semibold text-mute`}>
+    <div>
+      <div className={`${line} border-b border-[#9fb2c8] bg-white py-2 text-sm font-semibold text-mute`}>
         <span className="col-start-2">Zawody</span>
         <span className="text-right max-md:hidden">1. przejazd</span>
         <span className="text-right max-md:hidden">2. przejazd</span>
@@ -45,7 +45,7 @@ function History({ starts }: { starts: AthleteStart[] }) {
           const loss = lossPct(s);
           const cell = "text-right max-md:hidden";
           return (
-            <li key={s.event_id} style={{ "--i": i } as React.CSSProperties} className={`${line} items-center py-2 transition-colors hover:bg-snow ${s.place ? "" : "text-mute"}`}>
+            <li key={s.event_id} style={{ "--i": i } as React.CSSProperties} className={`${line} items-center py-2 ${s.place ? "" : "text-mute"}`}>
               <Place n={s.place} />
               <div className="min-w-0">
                 <Link href={`/zawody/${s.event_id}?kat=${groupLetter(s.group_no)}&plec=${genderOf(s.group_no)}`} prefetch={false} className="font-bold hover:text-brand">
@@ -100,7 +100,8 @@ export default async function AthletePage({ params, searchParams }: Props) {
   const nowGroup = nowYear ? groupFor(nowYear, athlete.birth_year, athlete.girl) : null;
   const now = standings.find((s) => s.season === nowYear && s.category === "gen");
   const age = new Date().getFullYear() - athlete.birth_year;
-  const facts: { label: string; value: React.ReactNode; note?: React.ReactNode }[] = [
+  const headLink = "underline decoration-white/40 underline-offset-4 hover:decoration-white focus-visible:outline-ice";
+  const facts: Fact[] = [
     { label: "Wiek", value: plural(age, "rok", "lata", "lat"), note: `rocznik ${athlete.birth_year}` },
     {
       label: "Kategoria",
@@ -108,36 +109,25 @@ export default async function AthletePage({ params, searchParams }: Props) {
       note: nowGroup ? `roczniki ${groupYears(nowYear, nowGroup).join("–")}` : `w sezonie ${seasonLabel(nowYear)}`,
     },
     {
-      label: "Klub",
-      value: latest?.club_slug ? (
-        <Link href={`/klub/${latest.club_slug}`} className="link">
-          {latest.club}
-        </Link>
-      ) : (
-        "bez klubu"
-      ),
-      note: latest && latest.season !== nowYear ? `ostatnio w sezonie ${seasonLabel(latest.season)}` : undefined,
-    },
-    {
-      label: `Generalka ${seasonLabel(nowYear)}`,
+      label: `Ranking ${seasonLabel(nowYear)}`,
       value: now ? (
-        <Link href={`/ranking?sezon=${nowYear}&kat=${groupLetter(now.group_no)}&plec=${genderOf(now.group_no)}`} className="link">
+        <Link href={`/ranking?sezon=${nowYear}&kat=${groupLetter(now.group_no)}&plec=${genderOf(now.group_no)}`} className={headLink}>
           {now.place}. miejsce
         </Link>
       ) : (
         "bez punktów"
       ),
-      note: now && `na ${now.size} w kategorii, ${now.total} pkt`,
+      note: now && `z ${now.size} w kategorii, ${now.total} pkt`,
     },
     {
-      label: `Wśród rocznika ${athlete.birth_year}`,
+      label: `Rocznik ${athlete.birth_year}`,
       value: now ? `${now.year_place}. miejsce` : "bez punktów",
-      note: now && `na ${now.year_size} z punktami`,
+      note: now && `z ${now.year_size} w swoim roczniku`,
     },
     {
       label: "Ostatni start",
       value: last ? (
-        <Link href={`/zawody/${last.event_id}?kat=${groupLetter(last.group_no)}&plec=${genderOf(last.group_no)}`} className="link">
+        <Link href={`/zawody/${last.event_id}?kat=${groupLetter(last.group_no)}&plec=${genderOf(last.group_no)}`} className={headLink}>
           {last.place ? `${last.place}. miejsce` : STATUS[last.status]}
         </Link>
       ) : (
@@ -162,48 +152,39 @@ export default async function AthletePage({ params, searchParams }: Props) {
 
   return (
     <>
-      <PageHead title={athlete.name} />
+      <PageHead title={athlete.name} facts={facts}>
+        {latest?.club_slug ? (
+          <Link href={`/klub/${latest.club_slug}`} className={headLink}>
+            {latest.club}
+          </Link>
+        ) : (
+          "bez klubu"
+        )}
+        {latest && latest.season !== nowYear && `, ostatnio w sezonie ${seasonLabel(latest.season)}`}
+      </PageHead>
+      <FilterRow>
+        <SeasonSelect
+          options={[
+            { text: "Wszystkie", href: url({ sezon: "all" }), active: !season },
+            ...seasons.map((y) => ({ text: seasonLabel(y), href: url({ sezon: y }), active: y === season })),
+          ]}
+        />
+        <Tabs label="Konkurencja" options={TYPES.map((t) => ({ text: t.text, href: url({ typ: t.id }), active: t === type }))} />
+      </FilterRow>
 
-      <div className="wrap space-y-10 pt-4">
-        <dl className="sheet grid grid-cols-2 gap-px bg-line md:grid-cols-3" aria-label="Obecnie">
-          {facts.map((f) => (
-            <div key={f.label} className="bg-white px-4 py-2.5">
-              <dt className="text-sm text-mute">{f.label}</dt>
-              <dd className="text-lg leading-snug font-bold">
-                {f.value}
-                {f.note && <span className="block text-sm font-normal text-mute">{f.note}</span>}
-              </dd>
-            </div>
-          ))}
-        </dl>
-
-        <section className="space-y-4" aria-labelledby="starty">
-          <h2 id="starty" className="text-2xl">
-            Starty
-          </h2>
-          <div className="flex flex-wrap items-end justify-between gap-x-6 border-b border-line">
-            <Tabs label="Konkurencja" options={TYPES.map((t) => ({ text: t.text, href: url({ typ: t.id }), active: t === type }))} />
-            <div className="pb-2">
-              <SeasonSelect
-                light
-                options={[
-                  { text: "Wszystkie sezony", href: url({ sezon: "all" }), active: !season },
-                  ...seasons.map((y) => ({ text: `Sezon ${seasonLabel(y)}`, href: url({ sezon: y }), active: y === season })),
-                ]}
-              />
-            </div>
-          </div>
-          <div className="results space-y-10" key={`${season}${type.id}`}>
+      <div className="wrap space-y-12 pt-6">
+        <section aria-label="Starty">
+          <div className="results space-y-12" key={`${season}${type.id}`}>
             {!starts.length && <Empty>Brak startów dla tego wyboru.</Empty>}
             {form.length > 0 && (
               <div>
-                <h3 className="text-xl">Zajmowane miejsca</h3>
+                <h2 className="text-xl md:text-2xl">Zajmowane miejsca</h2>
                 <FormChart points={form} />
               </div>
             )}
             {starts.length > 0 && (
               <div>
-                <h3 className="mb-3 text-xl">Historia startów</h3>
+                <h2 className="mb-1 text-xl md:text-2xl">Historia startów</h2>
                 {seasons
                   .filter((y) => starts.some((s) => s.season === y))
                   .map((y, n) => {
@@ -223,11 +204,11 @@ export default async function AthletePage({ params, searchParams }: Props) {
             )}
             {st.starts > 0 && (
               <div className="space-y-6">
-                <h3 className="text-xl">Statystyki</h3>
+                <h2 className="text-xl md:text-2xl">Statystyki</h2>
                 <Figures
                   items={[
-                    { value: st.wins, label: "wygranych" },
-                    { value: st.podiums, label: "razy na podium" },
+                    { value: st.wins, label: "zwycięstwa" },
+                    { value: st.podiums, label: "miejsca na podium" },
                     { value: st.bestPlace ?? "–", label: "najlepsze miejsce" },
                     { value: decimal(st.avgPlace), label: "średnie miejsce" },
                     { value: `${Math.round(st.finishRate!)}%`, label: "ukończonych startów" },
@@ -236,7 +217,7 @@ export default async function AthletePage({ params, searchParams }: Props) {
                 />
                   {compare.length > 0 && (
                     <div>
-                      <h4 className="mb-2 font-bold">Gigant i slalom</h4>
+                      <h3 className="mb-2 font-bold">Gigant i slalom</h3>
                       <table className="w-full text-right">
                         <thead className="border-b border-line text-sm text-mute">
                           <tr>
@@ -268,11 +249,11 @@ export default async function AthletePage({ params, searchParams }: Props) {
 
         {ranks.length > 0 && (
           <section>
-            <h2 className="mb-3 text-xl">Rankingi sezon po sezonie</h2>
-            <table className="sheet w-[calc(100%+2rem)] text-center md:w-full">
-              <thead className="bg-snow text-sm text-mute">
+            <h2 className="mb-2 text-xl md:text-2xl">Rankingi sezon po sezonie</h2>
+            <table className="w-full text-center">
+              <thead className="border-b border-[#9fb2c8] text-sm text-mute">
                 <tr>
-                  <th className="px-4 py-2 text-left font-semibold">Sezon</th>
+                  <th className="py-2 text-left font-semibold">Sezon</th>
                   {CATEGORIES.map((c) => (
                     <th key={c.id} className="px-2 font-semibold">
                       {c.text}
@@ -283,7 +264,7 @@ export default async function AthletePage({ params, searchParams }: Props) {
               <tbody className="divide-y divide-line">
                 {ranks.map((x) => (
                   <tr key={x.year}>
-                    <th className="px-4 py-2.5 text-left">
+                    <th className="py-2.5 text-left">
                       {seasonLabel(x.year)}
                       <span className="block text-sm font-normal text-mute">{junior(x.rows[0].group_no)}</span>
                     </th>

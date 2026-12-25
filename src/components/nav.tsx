@@ -24,7 +24,7 @@ export function Nav() {
             <PersonSimpleSkiIcon size={26} weight="bold" className="text-ice" aria-hidden />
             Liga MOZN
           </Link>
-          <nav aria-label="Główna" className="hidden h-full md:flex">
+          <nav aria-label="Główna" className="-mr-4 hidden h-full md:flex">
             {LINKS.map(({ href, label, Icon }) => (
               <Link
                 key={href}

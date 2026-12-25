@@ -1,15 +1,16 @@
-import { CalendarBlankIcon, FilePdfIcon, FlagPennantIcon, PathIcon, UsersThreeIcon } from "@phosphor-icons/react/dist/ssr";
+import { FilePdfIcon } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { EventTrack } from "@/components/course";
-import { Segments, Tabs } from "@/components/filters";
-import { ClubLink, Empty, Name, PageHead, Place } from "@/components/ui";
-import { GENDERS, genderOf, groupsOf, pickGender, shortYears } from "@/lib/filters";
-import { eventName, gap, longDate, plural, seasonLabel, time } from "@/lib/format";
-import { DISCIPLINES, groupLetter, groupName, isSlalom, LETTERS } from "@/lib/league/rules";
+import { Bracket } from "@/components/bracket";
+import { Courses } from "@/components/course";
+import { Tabs } from "@/components/filters";
+import { ClubLink, Empty, FilterRow, GenderTabs, Name, PageHead, Place } from "@/components/ui";
+import { GENDERS, genderOf, groupsOf, pickGender, yearsLabel } from "@/lib/filters";
+import { eventName, gap, longDate, plural, time } from "@/lib/format";
+import { disciplineList, DISCIPLINES, groupLetter, groupName, LETTERS } from "@/lib/league/rules";
 import type { SearchParams } from "@/lib/params";
-import { getEvent, getRaces, getResults, type RaceRow, type ResultRow } from "@/lib/server/queries";
+import { getBrackets, getEvent, getRaces, getResults, type RaceRow, type ResultRow } from "@/lib/server/queries";
 
 type Props = { params: Promise<{ id: string }>; searchParams: SearchParams };
 
@@ -31,12 +32,14 @@ const runRank = (rows: ResultRow[], key: "run1" | "run2") => {
   return (t: number | null) => (t == null ? null : times.indexOf(t) + 1);
 };
 
+/** Czas przejazdu; najlepszy w grupie jest wyróżniony. */
 function RunTime({ t, pos }: { t: number | null; pos: number | null }) {
   if (t == null) return <span className="text-mute">–</span>;
   return (
-    <span className={pos === 1 ? "font-bold text-brand" : ""}>
-      {time(t)} <span className="text-mute">({pos})</span>
-    </span>
+    <>
+      <span className={pos === 1 ? "font-bold text-brand" : "font-semibold"}>{time(t)}</span>
+      <span className="text-sm text-mute max-md:hidden md:block">{pos}. czas</span>
+    </>
   );
 }
 
@@ -44,7 +47,6 @@ function Results({ rows, mixed, points }: { rows: ResultRow[]; mixed: boolean; p
   const best = Math.min(...rows.flatMap((r) => (r.place && r.total ? [r.total] : [])));
   const leader = Number.isFinite(best) ? best : null;
   const twoRuns = rows.some((r) => r.run2 != null);
-  const last = Math.max(1, ...rows.flatMap((r) => (r.place && r.total && leader ? [r.total - leader] : [])));
   const pos1 = runRank(rows, "run1");
   const pos2 = runRank(rows, "run2");
   const order = mixed
@@ -52,19 +54,19 @@ function Results({ rows, mixed, points }: { rows: ResultRow[]; mixed: boolean; p
     : rows;
   const cols = twoRuns
     ? "md:grid-cols-[2rem_2.5rem_minmax(0,1fr)_7rem_7rem_5.5rem_5rem_2.5rem] lg:grid-cols-[2rem_2.5rem_minmax(0,1.1fr)_minmax(0,1fr)_7rem_7rem_5.5rem_6rem_2.5rem]"
-    : "md:grid-cols-[2rem_2.5rem_minmax(0,1fr)_7rem_5rem_2.5rem] lg:grid-cols-[2rem_2.5rem_minmax(0,1.1fr)_minmax(0,1fr)_7rem_10rem_2.5rem]";
-  const line = `grid grid-cols-[2rem_minmax(0,1fr)_auto_2rem] gap-x-3 px-4 ${cols}`;
+    : "md:grid-cols-[2rem_2.5rem_minmax(0,1fr)_7rem_5rem_2.5rem] lg:grid-cols-[2rem_2.5rem_minmax(0,1.1fr)_minmax(0,1fr)_7rem_6rem_2.5rem]";
+  const line = `grid grid-cols-[2rem_minmax(0,1fr)_auto_2rem] gap-x-3 ${cols}`;
   return (
-    <div className="sheet">
-      <div className={`${line} sticky top-16 z-10 border-b border-line bg-snow py-1.5 text-sm font-semibold text-mute`}>
+    <div>
+      <div className={`${line} sticky top-[57px] z-10 border-b border-[#9fb2c8] bg-white py-2 text-sm font-semibold text-mute`}>
         <span />
-        <span className="max-md:hidden">Nr</span>
+        <span className="max-md:hidden">{rows.some((r) => r.bib) ? "Nr" : ""}</span>
         <span>Zawodnik</span>
         <span className="max-lg:hidden">Klub</span>
         {twoRuns && <span className="text-right max-md:hidden">1. przejazd</span>}
         {twoRuns && <span className="text-right max-md:hidden">2. przejazd</span>}
-        <span className="text-right">Czas</span>
-        <span className="text-right max-md:hidden">Strata</span>
+        <span className="text-right">{leader ? "Czas" : ""}</span>
+        <span className="text-right max-md:hidden">{leader ? "Strata" : ""}</span>
         <span className="text-right">{points ? "Pkt" : ""}</span>
       </div>
       <ol className="stagger divide-y divide-line">
@@ -75,7 +77,7 @@ function Results({ rows, mixed, points }: { rows: ResultRow[]; mixed: boolean; p
             <li
               key={`${r.group_no}-${r.slug}`}
               style={{ "--i": i } as React.CSSProperties}
-              className={`${line} items-center py-2 transition-colors hover:bg-snow ${r.place ? "" : "text-mute"}`}
+              className={`${line} items-center py-2 ${r.place ? "" : "text-mute"}`}
             >
               <Place n={place} />
               <span className="text-mute max-md:hidden">{r.bib}</span>
@@ -88,7 +90,7 @@ function Results({ rows, mixed, points }: { rows: ResultRow[]; mixed: boolean; p
                   <span className="lg:hidden">
                     , <ClubLink name={r.club} slug={r.club_slug} />
                   </span>
-                  {mixed && `, ${r.place ? `${r.place}. ` : ""}${genderOf(r.group_no) === "dz" ? "dziewczęta" : "chłopcy"}`}
+                  {mixed && <span className="block">{`${r.place ? `${r.place}. wśród ` : ""}${genderOf(r.group_no) === "dz" ? (r.place ? "dziewcząt" : "dziewczęta") : r.place ? "chłopców" : "chłopcy"}`}</span>}
                 </p>
               </div>
               <span className="text-sm max-lg:hidden">
@@ -112,11 +114,6 @@ function Results({ rows, mixed, points }: { rows: ResultRow[]; mixed: boolean; p
                   </div>
                   <span className="text-right font-semibold text-mute max-md:hidden">
                     {diff}
-                    {r.total != null && leader != null && r.total > leader && (
-                      <span className="mt-1 block h-1 bg-snow" aria-hidden>
-                        <span className="block h-full bg-[#7fb0ea]" style={{ width: `${((r.total - leader) / last) * 100}%` }} />
-                      </span>
-                    )}
                   </span>
                   <span className="text-right font-bold">{points ? r.points : ""}</span>
                 </>
@@ -127,17 +124,13 @@ function Results({ rows, mixed, points }: { rows: ResultRow[]; mixed: boolean; p
                 </span>
               )}
               {twoRuns && (
-                <p className="col-start-2 col-end-5 mt-0.5 flex flex-wrap gap-x-4 text-sm md:hidden">
-                  {twoRuns && (
-                    <>
-                      <span>
-                        <span className="text-mute">1.</span> <RunTime t={r.run1} pos={pos1(r.run1)} />
-                      </span>
-                      <span>
-                        <span className="text-mute">2.</span> <RunTime t={r.run2} pos={pos2(r.run2)} />
-                      </span>
-                    </>
-                  )}
+                <p className="col-start-2 col-end-5 mt-1 grid grid-cols-2 gap-x-3 text-sm md:hidden">
+                  {([1, 2] as const).map((n) => (
+                    <span key={n}>
+                      <span className="mr-1.5 text-mute">{n}. przejazd</span>
+                      <RunTime t={n === 1 ? r.run1 : r.run2} pos={n === 1 ? pos1(r.run1) : pos2(r.run2)} />
+                    </span>
+                  ))}
                 </p>
               )}
             </li>
@@ -148,25 +141,44 @@ function Results({ rows, mixed, points }: { rows: ResultRow[]; mixed: boolean; p
   );
 }
 
-function RaceInfo({ race, started }: { race: RaceRow; started: number }) {
+/** Wyścigi, które jechały po tej samej trasie, np. juniorzy A–C. */
+function programme(races: RaceRow[]) {
+  const out: { races: RaceRow[]; key: string }[] = [];
+  for (const r of races) {
+    const key = JSON.stringify([r.discipline, r.runs, r.courses]);
+    const same = out.find((x) => x.key === key);
+    if (same) same.races.push(r);
+    else out.push({ key, races: [r] });
+  }
+  const minutes = (x: { races: RaceRow[] }) => {
+    const [h, m] = (x.races[0].courses[0]?.start ?? "99:0").split(":").map(Number);
+    return h * 60 + m;
+  };
+  return out.sort((a, b) => minutes(a) - minutes(b));
+}
+
+function Programme({ races }: { races: RaceRow[] }) {
+  const parts = programme(races);
+  if (!races.some((r) => r.courses.length)) return <Empty>Organizator nie podał tras tych zawodów.</Empty>;
   return (
-    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-mute">
-      <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
-        <PathIcon size={18} aria-hidden />
-        {DISCIPLINES[race.discipline]}
-      </span>
-      <span className="inline-flex items-center gap-1.5">
-        <UsersThreeIcon size={18} aria-hidden />
-        {plural(started, "startujący", "startujących", "startujących")}
-      </span>
-      {race.gates && (
-        <span className="inline-flex items-center gap-1.5">
-          <FlagPennantIcon size={18} aria-hidden />
-          {plural(race.gates, "bramka", "bramki", "bramek")}
-          {race.setter && `, ustawiacz ${race.setter}`}
-        </span>
-      )}
-    </p>
+    <div className="divide-y divide-line">
+      {parts.map((x) => {
+        const letters = LETTERS.filter((l) => x.races.some((r) => groupLetter(r.group_no) === l));
+        return (
+          <section key={x.key} className="grid gap-x-10 gap-y-4 py-7 first:pt-2 md:grid-cols-[13rem_minmax(0,1fr)]">
+            <div>
+              <h2 className="text-xl md:text-2xl">{DISCIPLINES[x.races[0].discipline]}</h2>
+              <p className="mt-1 text-mute">Junior {letters.join(", ")}</p>
+            </div>
+            {x.races[0].courses.length ? (
+              <Courses courses={x.races[0].courses} discipline={x.races[0].discipline} runs={x.races[0].runs} />
+            ) : (
+              <p className="text-mute">Brak danych o trasie.</p>
+            )}
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
@@ -179,53 +191,86 @@ export default async function EventPage({ params, searchParams }: Props) {
   const kat = letters.find((l) => l === p.kat) ?? (letters.includes("C") ? "C" : letters[0]);
   const plec = pickGender(p.plec, "dz");
   const shown = races.filter((r) => groupsOf(kat, plec).includes(r.group_no));
-  const results = await getResults(shown.map((r) => r.id));
+  const ids = shown.map((r) => r.id);
+  const [results, brackets] = await Promise.all([getResults(ids), getBrackets(ids)]);
   // Wspólna lista ma sens tylko wtedy, gdy obie grupy mają czasy z tej samej konkurencji.
   const mixed =
     shown.length === 2 && shown[0].discipline === shown[1].discipline && shown.every((r) => r.discipline !== "PSL" && !r.from_ranking);
-  const slalom = shown.some((r) => isSlalom(r.discipline));
   const lists = mixed ? [shown] : shown.map((r) => [r]);
-  const url = (o: object) => `/zawody/${event.id}?${new URLSearchParams({ plec, kat, ...o })}`;
+  const view = p.widok === "trasy" ? "trasy" : "wyniki";
+  const start = programme(races)[0].races[0].courses[0]?.start;
+  const url = (o: object) => `/zawody/${event.id}?${new URLSearchParams({ plec, kat, ...(view === "trasy" && { widok: view }), ...o })}`;
   const sources = [...new Set(shown.flatMap((r) => r.source_url ?? []))];
 
   return (
     <>
-      <PageHead title={`${eventName(event)}, ${event.place}`} aside={<EventTrack key={String(slalom)} slalom={slalom} className="w-80 shrink-0 max-md:hidden" />}>
-        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="inline-flex items-center gap-1.5">
-            <CalendarBlankIcon size={18} className="text-ice" aria-hidden />
-            {longDate(event.date)}
-          </span>
-          <Link href={`/zawody?sezon=${event.season}`} className="underline underline-offset-3 hover:text-ice focus-visible:outline-ice">
-            Wszystkie zawody {seasonLabel(event.season)}
-          </Link>
-        </span>
-      </PageHead>
-      <div className="wrap space-y-3 pt-1">
-          <div className="border-b border-line">
+      <PageHead
+        title={`${eventName(event)}, ${event.place}`}
+        facts={[
+          { label: "Data", value: longDate(event.date) },
+          ...(start ? [{ label: "Pierwszy start", value: start }] : []),
+          { label: "Na starcie", value: plural(event.starters, "osoba", "osoby", "osób") },
+          { label: "Konkurencje", value: <span className="text-base leading-snug">{disciplineList(event.disciplines)}</span> },
+        ]}
+      />
+      <FilterRow>
+        <Tabs
+          label="Widok"
+          options={[
+            { text: "Wyniki", href: url({ widok: "wyniki" }), active: view === "wyniki" },
+            { text: "Trasy", href: url({ widok: "trasy" }), active: view === "trasy" },
+          ]}
+        />
+        {view === "wyniki" && (
+          <GenderTabs>
             <Tabs label="Płeć" options={GENDERS.map((g) => ({ text: g.text, href: url({ plec: g.id }), active: g.id === plec }))} />
-          </div>
-          <div className="sticky top-0 z-20 -mx-4 bg-white px-4 py-2 md:mx-0 md:px-0">
-          <Segments
-            label="Junior"
-            showLabel
+          </GenderTabs>
+        )}
+      </FilterRow>
+      {view === "wyniki" && (
+        <FilterRow sticky>
+          <Tabs
+            fill
+            label="Kategoria"
             options={LETTERS.map((l) => ({
-              text: l, sub: shortYears(event.season, l), href: url({ kat: l }), active: l === kat, disabled: !letters.includes(l),
+              text: `Junior ${l}`, sub: yearsLabel(event.season, l), href: url({ kat: l }), active: l === kat, disabled: !letters.includes(l),
             }))}
           />
+        </FilterRow>
+      )}
+      <div className="wrap pt-6">
+        {view === "trasy" ? (
+          <div className="results">
+            <Programme races={races} />
           </div>
-        <div className="results space-y-10" key={`${plec}${kat}`}>
+        ) : (
+        <div className="results space-y-12" key={`${plec}${kat}`}>
           {!shown.length && <Empty>Ta grupa nie startowała w tych zawodach.</Empty>}
           {lists.map((group) => {
+            const bracket = brackets.get(group[0].id);
             const rows = results.filter((r) => group.some((g) => g.group_no === r.group_no));
             return (
-              <section key={group[0].id} className="space-y-3">
-                <h2 className="text-xl">{mixed ? `Junior ${kat}, wszyscy` : groupName(group[0].group_no)}</h2>
-                <RaceInfo race={group[0]} started={rows.filter((r) => r.status !== "DNS").length} />
-                {mixed && <p className="text-sm text-mute">Wspólna kolejność według czasu. Miejsce w swojej grupie jest przy klubie.</p>}
-                {group[0].from_ranking && (
+              <section key={group[0].id} className="space-y-4">
+                <div>
+                  <h2 className="text-xl md:text-2xl">{mixed ? `Junior ${kat}, wszyscy` : groupName(group[0].group_no)}</h2>
+                  <p className="mt-0.5 text-mute">
+                    {DISCIPLINES[group[0].discipline]}, {group[0].from_ranking
+                      ? plural(rows.length, "punktujący", "punktujących", "punktujących")
+                      : plural(rows.filter((r) => r.status !== "DNS").length, "startujący", "startujących", "startujących")}
+                  </p>
+                </div>
+                <Courses courses={group[0].courses} discipline={group[0].discipline} runs={group[0].runs} />
+                {mixed && <p className="text-sm text-mute">Wspólna kolejność według czasu, pod klubem miejsce w swojej grupie.</p>}
+                {bracket && (
+                  <>
+                    <p className="text-sm text-mute">Przy przegranym jest strata do rywala w sekundach. Wskaż zawodnika, aby zobaczyć jego drogę w drabince.</p>
+                    <Bracket rounds={bracket} label={groupName(group[0].group_no)} />
+                    <h3 className="pt-2 text-lg">Miejsca i punkty</h3>
+                  </>
+                )}
+                {group[0].from_ranking && !bracket && (
                   <p className="text-sm">
-                    Czasów z tego wyścigu nie ma w plikach MOZN. Miejsca odtworzono z punktów w oficjalnym rankingu, więc widać tylko punktujących.
+                    {group[0].discipline === "PSL" ? "Organizator nie podał, kto z kim jechał w parach." : "Czasów z tego wyścigu nie ma w plikach MOZN."} Miejsca odtworzono z punktów w oficjalnym rankingu, więc widać tylko punktujących.
                   </p>
                 )}
                 <Results rows={rows} mixed={mixed} points={event.kind === "liga"} />
@@ -235,10 +280,11 @@ export default async function EventPage({ params, searchParams }: Props) {
           {sources.map((s) => (
             <a key={s} href={s} rel="noreferrer" className="link inline-flex min-h-11 items-center gap-2">
               <FilePdfIcon size={22} aria-hidden />
-              Oryginalny PDF na mozn.pl
+              Oryginalny plik na mozn.pl
             </a>
           ))}
         </div>
+        )}
       </div>
     </>
   );

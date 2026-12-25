@@ -95,7 +95,7 @@ async function main() {
     await insert(t, "events", [...events.values()]);
     await insert(t, "races", h.races.map((r, i) => ({
       id: i + 1, event_id: events.get(`${r.kind}-${r.season}-${r.no}`)!.id, group_no: r.group, discipline: r.discipline,
-      gates: r.gates, setter: r.setter, source_url: r.source, from_ranking: r.fromRanking,
+      gates: r.gates, setter: r.setter, courses: r.courses, source_url: r.source, from_ranking: r.fromRanking,
     })));
 
     let id = 0;

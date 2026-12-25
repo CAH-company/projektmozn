@@ -51,15 +51,6 @@ body {
   padding-inline: 1rem;
 }
 
-/* lista wyników: od krawędzi do krawędzi na telefonie */
-@utility sheet {
-  margin-inline: -1rem;
-  border-block: 1px solid var(--color-line);
-  background: #fff;
-  @variant md {
-    margin-inline: 0;
-  }
-}
 
 @utility field {
   width: 100%;
@@ -132,12 +123,6 @@ body {
     stroke-dashoffset: 1;
   }
 }
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
 
 .stagger > * {
   animation: rise 0.2s var(--ease-out) backwards;
@@ -149,11 +134,16 @@ body {
 }
 .draw {
   stroke-dasharray: 1;
-  animation: draw 1.6s var(--ease-out) backwards;
+  animation: draw 0.9s var(--ease-out) backwards;
 }
-.pop {
-  animation: pop 0.4s var(--ease-out) backwards;
-  animation-delay: calc(var(--i, 0) * 110ms + 150ms);
+
+@keyframes raise {
+  from {
+    clip-path: inset(100% 0 0);
+  }
+}
+.podium {
+  animation: raise 0.45s var(--ease-out) backwards;
 }
 
 /* wyniki przygasają, gdy filtr czeka na dane */

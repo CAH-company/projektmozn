@@ -3,6 +3,8 @@ import { gap, plural, seasonLabel, time } from "../format";
 import { summarize } from "../stats";
 import { clubKey, givenNames, orderName, personKey, slugify } from "./names";
 import { bestOf, defaultDiscipline, groupFor, groupName, groupYears, pointsForPlace } from "./rules";
+import { parseBracket } from "./bracket";
+import { parseCourses } from "./parse-results";
 import { rank, tally, yearPlaces } from "./standings";
 
 describe("punkty", () => {
@@ -89,5 +91,42 @@ describe("rocznik", () => {
     const row = (athlete_id: number, birth_year: number, total: number, group_no = 7) => ({ athlete_id, birth_year, total, group_no });
     const r = yearPlaces([row(1, 2013, 100), row(2, 2014, 90), row(3, 2013, 80), row(4, 2013, 80), row(5, 2013, 70), row(6, 2013, 60, 8)]);
     expect([1, 2, 3, 4, 5, 6].map((i) => r.get(i))).toEqual([1, 1, 2, 2, 4, 1]);
+  });
+});
+
+describe("trasy z nagłówka PDF", () => {
+  const row = (...cells: [number, string][]) => cells.map(([x, s]) => ({ x, y: 0, s }));
+  it("rozdziela przejazdy i nie gubi braków", () => {
+    const both = [
+      row([33, "Ustawiacz:"], [117, "Aa Bb / Cc Dd"], [348, "Ustawiacz:"], [432, "Cc Dd / Aa Bb"]),
+      row([33, "Ilość bramek:"], [140, "48"], [348, "Ilość bramek:"], [455, "50"]),
+      row([33, "Czas startu:"], [117, "09:30"], [348, "Czas startu:"]),
+    ];
+    expect(parseCourses(both)).toEqual([
+      { start: "9:30", gates: 48, setter: "Aa Bb / Cc Dd" },
+      { start: null, gates: 50, setter: "Cc Dd / Aa Bb" },
+    ]);
+  });
+  it("pusta prawa kolumna to jeden przejazd", () => {
+    expect(parseCourses([row([33, "Ustawiacz:"], [117, "Aa Bb"], [348, "Ustawiacz:"])])).toEqual([{ start: null, gates: null, setter: "Aa Bb" }]);
+    expect(parseCourses([])).toEqual([]);
+  });
+});
+
+describe("drabinka PSL", () => {
+  const at = (x: number, y: number, s: string) => ({ x, y, s });
+  it("czyta pary, straty i brak rywala", () => {
+    const b = parseBracket([
+      at(44, 482, "1/8 Finał"), at(22, 460, "1"), at(44, 460, "Aa Bb"), at(163, 460, "Zwycięzca"), at(22, 435, "16"), at(44, 436, "Cc Dd"), at(173, 435, "+2.90"),
+      at(44, 410, "Ee Ff"), at(158, 411, "Nie wystartował"),
+      at(247, 448, "Aa Bb"), at(367, 448, "Zwycięzca"), at(247, 398, "Aa Bb"), at(367, 398, "Zwycięzca"),
+      at(703, 123, "Mały finał :"), at(654, 110, "Gg Hh"), at(783, 110, "+00:01.36"),
+    ])!;
+    expect(b.map((r) => r.length)).toEqual([16, 8, 4, 4]);
+    expect(b[0][0]).toMatchObject({ name: "Aa Bb", bib: 1, win: true, gap: null });
+    expect(b[0][1]).toMatchObject({ name: "Cc Dd", win: false, gap: 290 });
+    expect(b[0][2]).toMatchObject({ name: "Ee Ff", out: "DNS" });
+    expect(b[1][1]).toBeNull();
+    expect(b[3][2]).toMatchObject({ name: "Gg Hh", gap: 136 });
   });
 });

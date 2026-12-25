@@ -10,7 +10,7 @@ import { getClubStandings, getSeasons, search } from "@/lib/server/queries";
 
 export const metadata: Metadata = { title: "Szukaj" };
 
-const ROW = "group flex min-h-14 items-center gap-3 px-4 py-2 transition-colors hover:bg-snow";
+const ROW = "group flex min-h-14 items-center gap-3 py-2";
 const Caret = () => <CaretRightIcon size={18} weight="bold" className="text-mute transition-transform group-hover:translate-x-1 group-hover:text-brand" aria-hidden />;
 
 export default async function Search({ searchParams }: { searchParams: SearchParams }) {
@@ -25,8 +25,8 @@ export default async function Search({ searchParams }: { searchParams: SearchPar
   return (
     <>
       <div className="bg-night text-white">
-        <div className="wrap pt-3 pb-5 md:py-8">
-          <h1 className="mb-4 text-[1.75rem] md:text-4xl">Szukaj</h1>
+        <div className="wrap pt-3 pb-6 md:pt-8 md:pb-8">
+          <h1 className="mb-4 text-[1.75rem] md:text-[2.75rem]">Szukaj</h1>
           <div className="max-w-xl">
             <LiveSearch value={typed} />
           </div>
@@ -40,7 +40,7 @@ export default async function Search({ searchParams }: { searchParams: SearchPar
         {clubs.length > 0 && (
           <section>
             <h2 className="mb-2 text-xl">{season ? `Kluby ${seasonLabel(season.year)}` : "Kluby"}</h2>
-            <ul className="sheet stagger divide-y divide-line">
+            <ul className="stagger divide-y divide-line">
               {clubs.map((c, i) => (
                 <li key={c.slug} style={{ "--i": i } as React.CSSProperties}>
                   <Link href={`/klub/${c.slug}`} prefetch={false} className={ROW}>
@@ -56,7 +56,7 @@ export default async function Search({ searchParams }: { searchParams: SearchPar
         {athletes.length > 0 && (
           <section>
             <h2 className="mb-2 text-xl">Zawodnicy</h2>
-            <ul className="sheet stagger divide-y divide-line">
+            <ul className="stagger divide-y divide-line">
               {athletes.map((a, i) => (
                 <li key={a.slug} style={{ "--i": i } as React.CSSProperties}>
                   <Link href={`/zawodnik/${a.slug}`} prefetch={false} className={ROW}>

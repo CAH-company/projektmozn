@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SeasonSelect, Segments, Tabs } from "@/components/filters";
-import { ClubLink, Empty, Name, PageHead, Place } from "@/components/ui";
-import { CATEGORIES, GENDERS, genderOf, groupsOf, pickCategory, pickGender, shortYears } from "@/lib/filters";
+import { SeasonSelect, Tabs } from "@/components/filters";
+import { ClubLink, Empty, FilterRow, GenderTabs, Name, PageHead, Place } from "@/components/ui";
+import { CATEGORIES, GENDERS, genderOf, groupsOf, pickCategory, pickGender, yearsLabel } from "@/lib/filters";
 import { plural, seasonLabel } from "@/lib/format";
 import { bestOf, LETTERS, SL_BEST_OF } from "@/lib/league/rules";
 import { rank, yearPlaces } from "@/lib/league/standings";
@@ -33,50 +33,41 @@ export default async function Ranking({ searchParams }: { searchParams: SearchPa
   const pts = new Map(points.map((x) => [`${x.athlete_id}-${x.no}`, x.points]));
   const url = (o: object) => `/ranking?${new URLSearchParams({ sezon: String(season), typ, plec, kat, ...o })}`;
   const cols = "grid [grid-template-columns:repeat(var(--n),minmax(0,1fr))] md:[grid-template-columns:repeat(var(--n),2.1rem)]";
-  const line = "grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 px-4 md:grid-cols-[2rem_minmax(0,1fr)_auto_3.5rem] lg:grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_auto_3.5rem]";
+  const line = "grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 md:grid-cols-[2rem_minmax(0,1fr)_auto_3.5rem] lg:grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_auto_3.5rem]";
 
   return (
     <>
-      <PageHead
-        title="Ranking"
-        aside={
-          <SeasonSelect
-            options={seasons.map((s) => ({ text: `Sezon ${seasonLabel(s.year)}`, href: url({ sezon: s.year }), active: s.year === season }))}
-          />
-        }
-      />
-      <div className="wrap space-y-3 pt-1">
-        <div className="flex flex-wrap gap-x-12 border-b border-line">
-          <Tabs label="Klasyfikacja" options={CATEGORIES.map((c) => ({ text: c.text, href: url({ typ: c.id }), active: c.id === typ }))} />
+      <PageHead title="Ranking zawodników">
+        {typ === "gs"
+          ? "Suma punktów ze wszystkich gigantów, zestawienie nieoficjalne."
+          : `${finished ? "Liczyło" : "Liczy"} się ${best} najlepszych startów w sezonie.`}
+      </PageHead>
+      <FilterRow>
+        <SeasonSelect options={seasons.map((s) => ({ text: seasonLabel(s.year), href: url({ sezon: s.year }), active: s.year === season }))} />
+        <Tabs label="Klasyfikacja" options={CATEGORIES.map((c) => ({ text: c.text, href: url({ typ: c.id }), active: c.id === typ }))} />
+        <GenderTabs>
           <Tabs label="Płeć" options={GENDERS.map((g) => ({ text: g.text, href: url({ plec: g.id }), active: g.id === plec }))} />
-        </div>
-        <div className="sticky top-0 z-20 -mx-4 bg-white px-4 py-2 md:mx-0 md:px-0">
-            <Segments
-              label="Junior"
-              showLabel
-              options={LETTERS.map((l) => ({
-                text: l, sub: shortYears(season, l), href: url({ kat: l }), active: l === kat, disabled: !letters.includes(l),
-              }))}
-            />
-        </div>
-
-          <h2 className="text-lg md:text-xl">
-            Junior {kat}, {GENDERS.find((g) => g.id === plec)!.text.toLowerCase()}
-          </h2>
-
-          <p className="mt-1 text-sm text-mute">
-            {typ === "gs"
-              ? "Suma punktów ze wszystkich gigantów. To zestawienie nieoficjalne, regulamin zna tylko generalkę i slalom."
-              : `${finished ? "Liczyło" : "Liczy"} się ${best} najlepszych startów. Przekreślone punkty nie wchodzą do sumy.`}
-            {plec === "w" && " Miejsca na wspólnej liście wynikają z sumy punktów, w lidze dziewczęta i chłopcy mają osobne rankingi."}
-          </p>
-
+        </GenderTabs>
+      </FilterRow>
+      <FilterRow sticky>
+        <Tabs
+          fill
+          label="Kategoria"
+          options={LETTERS.map((l) => ({
+            text: `Junior ${l}`, sub: yearsLabel(season, l), href: url({ kat: l }), active: l === kat, disabled: !letters.includes(l),
+          }))}
+        />
+      </FilterRow>
+      <div className="wrap pt-6">
+        <h2 className="mb-2 text-xl md:text-2xl">
+          Junior {kat}, {GENDERS.find((g) => g.id === plec)!.text.toLowerCase()}
+        </h2>
         <div className="results" style={{ "--n": events.length } as React.CSSProperties}>
           {!rows.length ? (
             <Empty>W tej klasyfikacji nikt nie ma jeszcze punktów.</Empty>
           ) : (
-            <div className="sheet">
-              <div className={`${line} sticky top-16 z-10 border-b border-line bg-snow py-1.5 text-sm font-semibold text-mute`}>
+            <div>
+              <div className={`${line} sticky top-[57px] z-10 border-b border-[#9fb2c8] bg-white py-2 text-sm font-semibold text-mute`}>
                 <span className="col-span-2 max-md:hidden">Zawodnik</span>
                 <span className="max-lg:hidden">Klub</span>
                 <div className={`${cols} text-center max-md:col-start-2 max-md:col-end-4`} aria-label="Numery edycji">
@@ -90,7 +81,7 @@ export default async function Ranking({ searchParams }: { searchParams: SearchPa
               </div>
               <ol key={`${season}${typ}${plec}${kat}`} className="stagger divide-y divide-line">
                 {rows.map((r, i) => (
-                  <li key={r.athlete_id} style={{ "--i": i } as React.CSSProperties} className={`${line} gap-y-1 py-2 transition-colors hover:bg-snow`}>
+                  <li key={r.athlete_id} style={{ "--i": i } as React.CSSProperties} className={`${line} gap-y-1 py-2`}>
                     <Place n={r.place} />
                     <div className="min-w-0 max-md:col-start-2 max-md:row-start-1">
                       <Link href={`/zawodnik/${r.slug}`} prefetch={false} className="hover:text-brand">
@@ -126,7 +117,8 @@ export default async function Ranking({ searchParams }: { searchParams: SearchPa
             </div>
           )}
           <p className="mt-2 text-sm text-mute">
-            {plural(rows.length, "zawodnik z punktami", "zawodników z punktami", "zawodników z punktami")}. Cyfry nad kolumnami to numery edycji.
+            {plural(rows.length, "zawodnik z punktami", "zawodników z punktami", "zawodników z punktami")}. Cyfry nad kolumnami to numery edycji, przekreślone punkty nie wchodzą do sumy.
+            {plec === "w" && " Miejsca na wspólnej liście wynikają z sumy punktów, w lidze dziewczęta i chłopcy mają osobne rankingi."}
           </p>
         </div>
       </div>

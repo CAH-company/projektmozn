@@ -22,6 +22,7 @@ Bez `DATABASE_URL` aplikacja używa lokalnej bazy z `data/pglite`, a panel `/adm
 | `npm test` | zasady punktacji i formatowanie |
 | `npm run check:history` | porównuje przeliczone rankingi z oficjalnymi (wymaga `data/pdf`) |
 | `npx tsx scripts/check-import.ts` | wgrywa ostatnią edycję drogą panelu i porównuje rankingi |
+| `npx tsx scripts/courses.ts --write` | uzupełnia trasy i drabinki slalomu równoległego z PDF-ów (po `seed.ts`; `--remote` dla bazy produkcyjnej) |
 
 ## Wdrożenie
 

@@ -1,13 +1,13 @@
 // Czy w plikach przygotowanych do commita nie ma nazwisk zawodników ani kluczy: npx tsx scripts/check-privacy.ts
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { connectLocal } from "../src/lib/db";
 import { personKey } from "../src/lib/league/names";
 
 async function main() {
   const db = await connectLocal("data/pglite");
   const names = (await db.query<{ key: string }>("select distinct key from athlete_aliases")).map((r) => r.key.split(" "));
-  const files = execFileSync("git", ["ls-files", "--cached"], { encoding: "utf8" }).split("\n").filter((f) => f && f !== "package-lock.json" && f !== "scripts/check-privacy.ts");
+  const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8" }).split("\n").filter((f) => f && existsSync(f) && f !== "package-lock.json" && f !== "scripts/check-privacy.ts");
   let bad = 0;
   for (const f of files) {
     if (/^(data|\.claude)\/|\.pdf$|(^|\/)\.env(?!\.example)/.test(f)) {

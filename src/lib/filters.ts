@@ -34,8 +34,8 @@ export function groupsOf(letter: string, gender: Gender): number[] {
 
 export const genderOf = (group: number): Gender => (isGirls(group) ? "dz" : "ch");
 
-/** „13–14” pod literą kategorii */
-export const shortYears = (season: number, letter: string) => {
+/** „2013–14” pod nazwą kategorii */
+export const yearsLabel = (season: number, letter: string) => {
   const [from, to] = groupYears(season, groupsOf(letter, "dz")[0]);
-  return `${String(from).slice(2)}–${String(to).slice(2)}`;
+  return `${from}–${String(to).slice(2)}`;
 };

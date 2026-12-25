@@ -2,7 +2,7 @@ import type { Db } from "../db";
 import { clubKey, editDistance, givenNames, orderName, personKey, searchText, slugify } from "../league/names";
 import { parseResultsPdf } from "../league/parse-results";
 import { bandOf, defaultDiscipline, groupCode, isGirls, pointsForPlace, type BandId } from "../league/rules";
-import type { Discipline, ParsedGroup, ParsedResult } from "../league/types";
+import type { Course, Discipline, ParsedGroup, ParsedResult } from "../league/types";
 import { recomputeSeason } from "./recompute";
 
 export interface Candidate {
@@ -36,6 +36,7 @@ export interface ImportGroup extends ParsedGroup {
   uploadId: number;
   gates: number | null;
   setter: string | null;
+  courses: Course[];
 }
 
 export interface Preview {
@@ -87,7 +88,7 @@ export async function preview(db: Db, uploadIds: number[]): Promise<Preview> {
       if (old && size(old) >= size(g)) continue;
       out.groups = out.groups.filter((x) => x !== old);
       const runs = g.results.some((r) => r.run2 != null) ? 2 : 1;
-      out.groups.push({ ...g, runs, uploadId: u.id, gates: p.gates, setter: p.setter });
+      out.groups.push({ ...g, runs, uploadId: u.id, gates: p.gates, setter: p.setter, courses: p.courses });
     }
   }
   out.groups.sort((a, b) => a.group - b.group);
@@ -269,10 +270,20 @@ export async function publish(db: Db, input: PublishInput): Promise<number> {
         g.kind === "bracket" ? "PSL" : (input.disciplines[bandOf(g.group).id] ?? defaultDiscipline(g.group, g.runs));
       await t.query("delete from races where event_id = $1::int and group_no = $2::int", [event.id, g.group]);
       const [race] = await t.query<{ id: number }>(
-        `insert into races (event_id, group_no, discipline, gates, setter, upload_id)
-         values ($1::int, $2::int, $3, $4::int, $5, $6::int) returning id`,
-        [event.id, g.group, discipline, g.gates, g.setter, g.uploadId],
+        `insert into races (event_id, group_no, discipline, gates, setter, upload_id, courses)
+         values ($1::int, $2::int, $3, $4::int, $5, $6::int, $7::text::jsonb) returning id`,
+        [event.id, g.group, discipline, g.gates, g.setter, g.uploadId, JSON.stringify(g.courses)],
       );
+      if (g.bracket) {
+        const linked = g.bracket.map((round) =>
+          round.map((s) => {
+            const r = s && g.results.find((x) => x.name === s.name);
+            const id = r && (chosen.get(athleteField(g.group, r)) ?? athleteFor(g.group, r));
+            return s && id ? { ...s, id, name: null } : s;
+          }),
+        );
+        await t.query("update races set bracket = $2::text::jsonb where id = $1::int", [race.id, JSON.stringify(linked)]);
+      }
       const seen = new Set<number>();
       const rows = g.results.flatMap((r) => {
         const athlete = chosen.get(athleteField(g.group, r)) ?? athleteFor(g.group, r)!;

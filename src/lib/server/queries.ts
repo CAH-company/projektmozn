@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { query } from "../db";
 import { searchText } from "../league/names";
-import type { Discipline, Status } from "../league/types";
+import type { Bracket, Course, Discipline, Status } from "../league/types";
 
 export type Category = "gen" | "sl" | "gs";
 export type EventKind = "liga" | "ofla";
@@ -39,14 +39,47 @@ export interface RaceRow {
   discipline: Discipline;
   gates: number | null;
   setter: string | null;
+  courses: Course[];
+  /** liczba przejazdów według czasów w wynikach */
+  runs: number;
   source_url: string | null;
   from_ranking: boolean;
 }
 export const getRaces = (eventId: number) =>
   query<RaceRow>(
-    "select id, group_no, discipline, gates, setter, source_url, from_ranking from races where event_id = $1::int order by group_no",
+    `select id, group_no, discipline, gates, setter, courses, source_url, from_ranking,
+       case when exists (select 1 from results x where x.race_id = races.id and x.run2 is not null) then 2 else 1 end as runs
+     from races where event_id = $1::int order by group_no`,
     [eventId],
   );
+
+/** Drabinki wyścigów z nazwiskami z profili zawodników. */
+export async function getBrackets(raceIds: number[]) {
+  const rows = await query<{ id: number; bracket: Bracket }>(
+    "select id, bracket from races where bracket is not null and id in (select value::int from json_array_elements_text($1::text::json))",
+    [JSON.stringify(raceIds)],
+  );
+  const ids = [...new Set(rows.flatMap((r) => r.bracket.flat().flatMap((s) => s?.id ?? [])))];
+  if (!rows.length) return new Map<number, never>();
+  const people = await query<{ id: number; name: string; slug: string }>(
+    "select id, name, slug from athletes where id in (select value::int from json_array_elements_text($1::text::json))",
+    [JSON.stringify(ids)],
+  );
+  const byId = new Map(people.map((p) => [p.id, p]));
+  return new Map(
+    rows.map((r) => [
+      r.id,
+      r.bracket.map((round) =>
+        round.map((s) => {
+          if (!s) return null;
+          const { id, ...rest } = s;
+          const p = id ? byId.get(id) : null;
+          return { ...rest, name: p?.name ?? s.name ?? "zawodnik usunięty", slug: p?.slug ?? null };
+        }),
+      ),
+    ]),
+  );
+}
 
 export interface ResultRow {
   group_no: number;
@@ -74,12 +107,19 @@ export const getResults = (raceIds: number[]) =>
     [JSON.stringify(raceIds)],
   );
 
-export const getWinners = (eventId: number) =>
-  query<{ group_no: number; athlete: string; slug: string; club: string | null; total: number | null; second: number | null }>(
-    `select r.group_no, a.name as athlete, a.slug, c.name as club, x.total,
-       (select min(y.total) from results y where y.race_id = r.id and y.place > 1) as second
+export interface PodiumRow {
+  group_no: number;
+  place: number;
+  athlete: string;
+  slug: string;
+  club: string | null;
+  total: number | null;
+}
+export const getPodiums = (eventId: number) =>
+  query<PodiumRow>(
+    `select r.group_no, x.place, a.name as athlete, a.slug, c.name as club, x.total
      from results x join races r on r.id = x.race_id join athletes a on a.id = x.athlete_id left join clubs c on c.id = x.club_id
-     where r.event_id = $1::int and x.place = 1 order by r.group_no`,
+     where r.event_id = $1::int and x.place <= 3 order by r.group_no, x.place, a.name`,
     [eventId],
   );
 
@@ -144,11 +184,12 @@ export const getClubStandings = (season: number, category: Category, groups: num
     [season, category, JSON.stringify(groups)],
   );
 
+/** Czołówka generalki w każdej grupie. */
 export const getLeaders = (season: number) =>
-  query<{ group_no: number; athlete: string; slug: string; club: string | null; total: number }>(
-    `select s.group_no, a.name as athlete, a.slug, c.name as club, s.total
+  query<{ group_no: number; place: number; athlete: string; slug: string; club: string | null; total: number }>(
+    `select s.group_no, s.place, a.name as athlete, a.slug, c.name as club, s.total
      from standings s join athletes a on a.id = s.athlete_id left join clubs c on c.id = s.club_id
-     where s.season = $1::int and s.category = 'gen' and s.place = 1 order by s.group_no, a.name`,
+     where s.season = $1::int and s.category = 'gen' and s.place <= 5 order by s.group_no, s.place, a.name`,
     [season],
   );
 

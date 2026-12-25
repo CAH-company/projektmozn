@@ -24,6 +24,28 @@ export interface ParsedGroup {
   /** wartość „Wystartowało” z PDF */
   declaredStarted: number | null;
   results: ParsedResult[];
+  bracket?: Bracket | null;
+}
+
+/** Zawodnik w parze drabinki: w bazie jest id, a nazwisko tylko wtedy, gdy nie udało się go dopasować. */
+export interface BracketSide {
+  id: number | null;
+  name: string | null;
+  bib: number | null;
+  win: boolean;
+  out: "DNF" | "DSQ" | "DNS" | null;
+  /** strata do rywala w setnych sekundy */
+  gap: number | null;
+}
+/** Rundy 1/8, 1/4, 1/2 i finały; kolejne dwa miejsca to para, null = brak zawodnika. */
+export type Bracket = (BracketSide | null)[][];
+
+/** Trasa jednego przejazdu. */
+export interface Course {
+  /** godzina startu, np. „9:30” */
+  start: string | null;
+  gates: number | null;
+  setter: string | null;
 }
 
 export interface ParsedFile {
@@ -32,6 +54,7 @@ export interface ParsedFile {
   date: string | null;
   gates: number | null;
   setter: string | null;
+  courses: Course[];
   groups: ParsedGroup[];
   warnings: string[];
 }
