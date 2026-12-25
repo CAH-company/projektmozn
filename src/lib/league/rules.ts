@@ -99,6 +99,14 @@ export function groupYears(season: number, g: number): [number, number] {
   const oldest = season - [8, 10, 12, 14, 16, 20][i];
   return [oldest, oldest + (i === 0 ? 2 : i === 5 ? 3 : 1)];
 }
+/** Kategoria rocznika w danym sezonie; null, gdy rocznik jest poza ligą. */
+export function groupFor(season: number, birthYear: number, girl: boolean): number | null {
+  const g = GROUPS.find((n) => {
+    const [from, to] = groupYears(season, n);
+    return isGirls(n) === girl && birthYear >= from && birthYear <= to;
+  });
+  return g ?? null;
+}
 export const groupCode = (g: number) => `K${String(g).padStart(2, "0")}`;
 export const isGirls = (g: number) => g % 2 === 1;
 export const groupName = (g: number) =>

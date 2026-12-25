@@ -2,78 +2,91 @@
 
 import { useEffect, useRef, useState } from "react";
 
-export type Mark = "time" | "DNF" | "DSQ" | "DNS" | "none";
+export type Mark = "place" | "DNF" | "DSQ" | "DNS";
 export interface FormPoint {
   label: string;
   mark: Mark;
-  /** strata do zwycięzcy w procentach jego czasu; null, gdy nie ma czasu */
-  loss: number | null;
+  place: number | null;
   season: string;
   detail: string;
 }
 
-const H = 268;
-const PAD = { left: 44, right: 12, top: 12 };
-const FLOOR = 190;
-const LANE = 218;
-const MARKS: Record<Exclude<Mark, "time">, string> = {
-  DNF: "nie ukończył(a)",
-  DSQ: "dyskwalifikacja",
-  DNS: "brak startu",
-  none: "ukończone, brak czasu w wynikach",
-};
+const LANES = [
+  { text: "1. miejsce", from: 1, to: 1 },
+  { text: "2.–3.", from: 2, to: 3 },
+  { text: "4.–10.", from: 4, to: 10 },
+  { text: "11.–30.", from: 11, to: 30 },
+  { text: "Poza 30", from: 31, to: 60 },
+];
+const LANE = 42;
+const TOP = 28;
+const NONE_TOP = TOP + LANES.length * LANE + 8;
+const NONE_H = 34;
+const H = NONE_TOP + NONE_H + 26;
+const PAD = { left: 84, right: 40 };
+const MARKS: Record<Exclude<Mark, "place">, string> = { DNF: "nie ukończył(a)", DSQ: "dyskwalifikacja", DNS: "brak startu" };
 
-const pct = (n: number) => `${n.toLocaleString("pl-PL", { maximumFractionDigits: 1 })}%`;
+const laneOf = (place: number) => Math.max(0, LANES.findIndex((l) => place <= l.to || l.from === 31));
+
+/** Środek znaku: pas wybiera przedział miejsc, a w pasie lepsze miejsce leży wyżej. */
+const placeY = (place: number) => {
+  const i = laneOf(place);
+  const { from, to } = LANES[i];
+  const part = from === to ? 0.5 : Math.min(1, (place - from) / (to - from));
+  return TOP + i * LANE + 12 + part * (LANE - 24);
+};
+const NONE_Y = NONE_TOP + NONE_H / 2;
 
 /** Kształt odróżnia znaczenie, kolor jest tylko dodatkiem. */
-function Symbol({ mark, x, y, big }: { mark: Exclude<Mark, "time">; x: number; y: number; big?: boolean }) {
-  const r = big ? 7 : 5;
-  if (mark === "DNF") return <path d={`M${x - r} ${y - r}L${x + r} ${y + r}M${x + r} ${y - r}L${x - r} ${y + r}`} stroke="#d8343f" strokeWidth="2.5" strokeLinecap="round" />;
-  if (mark === "DSQ") return <rect x={x - r} y={y - r} width={2 * r} height={2 * r} fill="#d8343f" />;
-  if (mark === "DNS") return <circle cx={x} cy={y} r={r} fill="#fff" stroke="#55667b" strokeWidth="2" />;
-  return <path d={`M${x} ${y - r - 1}L${x + r + 1} ${y}L${x} ${y + r + 1}L${x - r - 1} ${y}Z`} fill="#166dd6" />;
+function Symbol({ mark, x, y, big }: { mark: Exclude<Mark, "place">; x: number; y: number; big?: boolean }) {
+  const r = big ? 6 : 4;
+  if (mark === "DNF") return <path d={`M${x - r} ${y - r}L${x + r} ${y + r}M${x + r} ${y - r}L${x - r} ${y + r}`} stroke="#55667b" strokeWidth="2.5" strokeLinecap="round" />;
+  if (mark === "DSQ") return <rect x={x - r} y={y - r} width={2 * r} height={2 * r} fill="#55667b" />;
+  return <circle cx={x} cy={y} r={r} fill="#fff" stroke="#55667b" strokeWidth="2" />;
 }
 
-/** Wszystkie starty po kolei: strata do zwycięzcy na linii, starty bez czasu w rzędzie pod nią. */
+/** Miejsca w kolejnych startach. Wygrana jest zawsze na samej górze, start bez wyniku zawsze na samym dole. */
 export function FormChart({ points }: { points: FormPoint[] }) {
   const [active, setActive] = useState<number | null>(null);
   // Rysunek ma szerokość ekranu, żeby opisy osi nie malały na telefonie.
   const [W, setW] = useState(640);
   const ref = useRef<SVGSVGElement>(null);
   useEffect(() => {
-    const o = new ResizeObserver(([e]) => setW(Math.max(240, Math.round(e.contentRect.width))));
+    const o = new ResizeObserver(([e]) => setW(Math.max(280, Math.round(e.contentRect.width))));
     o.observe(ref.current!);
     return () => o.disconnect();
   }, []);
-  const timed = points.flatMap((p, i) => (p.loss == null ? [] : [{ i, loss: p.loss }]));
-  const max = Math.max(5, Math.ceil(Math.max(0, ...timed.map((p) => p.loss)) / 5) * 5);
-  const x = (i: number) => PAD.left + 8 + (i * (W - PAD.left - PAD.right - 16)) / Math.max(1, points.length - 1);
-  const y = (v: number) => PAD.top + (v / max) * (FLOOR - PAD.top);
+
+  const right = W - PAD.right;
+  const step = (right - PAD.left) / points.length;
+  const x = (i: number) => PAD.left + step * (i + 0.5);
+  const y = (p: FormPoint) => (p.place ? placeY(p.place) : NONE_Y);
+  const numbers = step >= 23;
   const seasons = points.flatMap((p, i) => (i === 0 || p.season !== points[i - 1].season ? [{ i, text: p.season }] : []));
   const used = (Object.keys(MARKS) as (keyof typeof MARKS)[]).filter((m) => points.some((p) => p.mark === m));
+  const missing = points.filter((p) => !p.place).length;
   const shown = active == null ? null : points[active];
 
   const pick = (clientX: number, el: SVGSVGElement) => {
-    const box = el.getBoundingClientRect();
-    const px = ((clientX - box.left) / box.width) * W;
-    setActive(points.reduce((best, _, i) => (Math.abs(x(i) - px) < Math.abs(x(best) - px) ? i : best), 0));
+    const px = ((clientX - el.getBoundingClientRect().left) / el.getBoundingClientRect().width) * W;
+    setActive(Math.min(points.length - 1, Math.max(0, Math.floor((px - PAD.left) / step))));
+  };
+  const onKey = (e: React.KeyboardEvent) => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    setActive((a) => Math.min(points.length - 1, Math.max(0, a == null ? points.length - 1 : a + d)));
   };
 
   return (
     <figure>
-      <figcaption className="mb-1 text-sm text-mute">
-        W procentach czasu zwycięzcy. Im wyżej, tym bliżej pierwszego miejsca.
-      </figcaption>
-      <p className="min-h-10 text-sm md:min-h-6" aria-live="polite">
+      <p className="min-h-12 text-sm md:min-h-7" aria-live="polite">
         {shown ? (
           <>
-            <strong className="text-base">
-              {shown.loss == null ? MARKS[shown.mark as keyof typeof MARKS] : shown.loss === 0 ? "zwycięstwo" : `+${pct(shown.loss)}`}
-            </strong>{" "}
-            {shown.label}, {shown.detail}
+            <strong className="text-base">{shown.place ? `${shown.place}. miejsce` : MARKS[shown.mark as keyof typeof MARKS]}</strong> {shown.label}, {shown.detail}
           </>
         ) : (
-          <span className="text-mute">Wskaż punkt, aby zobaczyć zawody.</span>
+          <span className="text-mute">Od najstarszego startu do najnowszego. Wskaż znak, aby zobaczyć zawody.</span>
         )}
       </p>
       <svg
@@ -81,59 +94,74 @@ export function FormChart({ points }: { points: FormPoint[] }) {
         height={H}
         viewBox={`0 0 ${W} ${H}`}
         className="w-full touch-pan-y"
-        role="img"
-        aria-label={`Wykres ${points.length} startów, w tym ${timed.length} z czasem. Te same dane są w historii startów poniżej.`}
+        role="group"
+        tabIndex={0}
+        aria-label={`Miejsca w ${points.length} startach, strzałki przechodzą między startami. Te same dane są w historii startów.`}
         onPointerMove={(e) => pick(e.clientX, e.currentTarget)}
         onPointerDown={(e) => pick(e.clientX, e.currentTarget)}
         onPointerLeave={() => setActive(null)}
+        onKeyDown={onKey}
+        onBlur={() => setActive(null)}
       >
-        {[0, max / 2, max].map((t) => (
-          <g key={t}>
-            <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="#dbe4ee" />
-            <text x={PAD.left - 8} y={y(t) + 5} textAnchor="end" fontSize="14" fill="#55667b">
-              {pct(t)}
-            </text>
-          </g>
-        ))}
-        {used.length > 0 && <rect x={PAD.left} y={LANE - 14} width={W - PAD.left - PAD.right} height="28" fill="#eef3f9" />}
+        <text x={W} y={16} textAnchor="end" fontSize="13" fill="#55667b">
+          Ile razy
+        </text>
+        {LANES.map((l, i) => {
+          const n = points.filter((p) => p.place && laneOf(p.place) === i).length;
+          const mid = TOP + i * LANE + LANE / 2 + 5;
+          return (
+            <g key={l.text}>
+              <line x1={0} x2={W} y1={TOP + i * LANE} y2={TOP + i * LANE} stroke="#dbe4ee" />
+              <text x={0} y={mid} fontSize="14" fontWeight={i ? 450 : 700} fill={i ? "#55667b" : "#0f1f33"}>
+                {l.text}
+              </text>
+              <text x={W} y={mid} textAnchor="end" fontSize="16" fontWeight="700" fill={n ? "#0f1f33" : "#8494a7"}>
+                {n}
+              </text>
+            </g>
+          );
+        })}
+        <rect x={0} y={NONE_TOP} width={W} height={NONE_H} fill="#eef3f9" />
+        <text x={0} y={NONE_Y + 5} fontSize="14" fill="#55667b">
+          Bez wyniku
+        </text>
+        <text x={W} y={NONE_Y + 5} textAnchor="end" fontSize="16" fontWeight="700" fill="#55667b">
+          {missing}
+        </text>
         {seasons.map((s, n) => (
           <g key={s.i}>
-            {n > 0 && (
-              <line
-                x1={(x(s.i) + x(s.i - 1)) / 2}
-                x2={(x(s.i) + x(s.i - 1)) / 2}
-                y1={PAD.top}
-                y2={LANE + 14}
-                stroke="#b9c8d8"
-              />
-            )}
-            {(n === 0 || x(s.i) - x(seasons[n - 1].i) > 58) && x(s.i) < W - 50 && (
-              <text x={x(s.i) - 6} y={H - 12} fontSize="14" fill="#55667b">
+            {n > 0 && <line x1={x(s.i) - step / 2} x2={x(s.i) - step / 2} y1={TOP} y2={H - 6} stroke="#b9c8d8" />}
+            {((seasons[n + 1]?.i ?? points.length) - s.i) * step > 52 && (
+              <text x={x(s.i) - step / 2 + 5} y={H - 8} fontSize="13" fill="#55667b">
                 {s.text}
               </text>
             )}
           </g>
         ))}
-        {active != null && <line x1={x(active)} x2={x(active)} y1={PAD.top} y2={LANE + 14} stroke="#55667b" />}
-        <polyline
-          className="draw"
-          pathLength={1}
-          points={timed.map((p) => `${x(p.i)},${y(p.loss)}`).join(" ")}
-          fill="none"
-          stroke="#166dd6"
-          strokeWidth="2"
-          strokeLinejoin="round"
-        />
+        {active != null && <rect x={x(active) - step / 2} y={TOP} width={step} height={NONE_TOP + NONE_H - TOP} fill="#166dd6" opacity="0.1" />}
+        {/* linia łączy tylko sąsiednie starty z wynikiem, więc nigdy nie przeskakuje nad brakiem */}
         {points.map((p, i) =>
-          p.mark === "time" && p.loss != null ? (
-            <circle key={i} cx={x(i)} cy={y(p.loss)} r={active === i ? 7 : 4} fill="#166dd6" stroke="#fff" strokeWidth="2" />
-          ) : p.mark !== "time" ? (
-            <Symbol key={i} mark={p.mark} x={x(i)} y={LANE} big={active === i} />
+          i > 0 && p.place && points[i - 1].place ? (
+            <line key={i} x1={x(i - 1)} y1={y(points[i - 1])} x2={x(i)} y2={y(p)} stroke="#a9c6ea" strokeWidth="2" />
           ) : null,
+        )}
+        {points.map((p, i) =>
+          p.place ? (
+            <g key={i}>
+              <circle cx={x(i)} cy={y(p)} r={numbers ? 11 : active === i ? 6 : 4} fill={p.place === 1 ? "#f2c230" : "#166dd6"} stroke="#fff" strokeWidth={numbers ? 2 : 1} />
+              {numbers && (
+                <text x={x(i)} y={y(p) + 4} textAnchor="middle" fontSize="12" fontWeight="700" fill={p.place === 1 ? "#3d2c00" : "#fff"}>
+                  {p.place}
+                </text>
+              )}
+            </g>
+          ) : (
+            <Symbol key={i} mark={p.mark as keyof typeof MARKS} x={x(i)} y={NONE_Y} big={active === i} />
+          ),
         )}
       </svg>
       {used.length > 0 && (
-        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-mute" aria-label="Oznaczenia">
+        <ul className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm text-mute" aria-label="Starty bez wyniku">
           {used.map((m) => (
             <li key={m} className="inline-flex items-center gap-2">
               <svg width="16" height="16" aria-hidden>

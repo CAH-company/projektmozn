@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SeasonSelect, Segments } from "@/components/filters";
+import { SeasonSelect, Segments, Tabs } from "@/components/filters";
 import { Empty, PageHead, Place } from "@/components/ui";
 import { CATEGORIES, GENDERS, groupsOf, pickCategory, pickGender } from "@/lib/filters";
 import { number, plural, seasonLabel } from "@/lib/format";
@@ -26,27 +26,27 @@ export default async function Clubs({ searchParams }: { searchParams: SearchPara
   return (
     <>
       <PageHead
-        title="Ranking klubów"
+        title="Kluby"
         aside={
           <SeasonSelect
             options={seasons.map((s) => ({ text: `Sezon ${seasonLabel(s.year)}`, href: url({ sezon: s.year }), active: s.year === season }))}
           />
         }
       />
-      <div className="wrap space-y-5 pt-4">
-        <div className="grid gap-2 md:grid-cols-2">
-          <Segments label="Klasyfikacja" options={CATEGORIES.map((c) => ({ text: c.text, href: url({ typ: c.id }), active: c.id === typ }))} />
-          <Segments label="Płeć" options={GENDERS.map((g) => ({ text: g.text, href: url({ plec: g.id }), active: g.id === plec }))} />
-          <div className="md:col-span-2">
+      <div className="wrap space-y-3 pt-1">
+        <div className="flex flex-wrap gap-x-12 border-b border-line">
+          <Tabs label="Klasyfikacja" options={CATEGORIES.map((c) => ({ text: c.text, href: url({ typ: c.id }), active: c.id === typ }))} />
+          <Tabs label="Płeć" options={GENDERS.map((g) => ({ text: g.text, href: url({ plec: g.id }), active: g.id === plec }))} />
+        </div>
+        <div className="sticky top-0 z-20 -mx-4 bg-white px-4 py-2 md:mx-0 md:px-0">
             <Segments
               label="Junior"
               showLabel
               options={[
-                { text: "Razem", href: url({ kat: "all" }), active: kat === "all" },
+                { text: "A–F", href: url({ kat: "all" }), active: kat === "all" },
                 ...LETTERS.map((l) => ({ text: l, href: url({ kat: l }), active: l === kat, disabled: !letters.includes(l) })),
               ]}
             />
-          </div>
         </div>
         <p className="text-sm text-mute">
           Suma zaliczonych punktów zawodników klubu.{typ === "gs" && " Zestawienie giganta jest nieoficjalne."}

@@ -11,7 +11,7 @@ const LINKS = [
   { href: "/szukaj", label: "Szukaj", Icon: MagnifyingGlassIcon },
 ];
 
-const ACTIVE: Record<string, string[]> = { "/kluby": ["/klub"], "/szukaj": ["/zawodnik"] };
+const ACTIVE: Record<string, string[]> = { "/kluby": ["/klub"] };
 
 export function Nav() {
   const path = usePathname();

@@ -119,7 +119,7 @@ body {
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(4px);
   }
 }
 @keyframes grow {
@@ -140,13 +140,12 @@ body {
 }
 
 .stagger > * {
-  animation: rise 0.35s var(--ease-out) backwards;
-  animation-delay: calc(min(var(--i, 0), 14) * 22ms);
+  animation: rise 0.2s var(--ease-out) backwards;
+  animation-delay: calc(min(var(--i, 0), 8) * 8ms);
 }
 .grow {
   transform-origin: left;
-  animation: grow 0.7s var(--ease-out) backwards;
-  animation-delay: calc(min(var(--i, 0), 14) * 22ms);
+  animation: grow 0.35s var(--ease-out) backwards;
 }
 .draw {
   stroke-dasharray: 1;

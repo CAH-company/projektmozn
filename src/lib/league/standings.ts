@@ -21,6 +21,13 @@ export function tally(starts: Start[], best: number): Tally {
   return { total: sum(counted), gross: sum(sorted), counted };
 }
 
+/** Miejsce każdego wiersza wśród tego samego rocznika i tej samej grupy. */
+export function yearPlaces<T extends { athlete_id: number; group_no: number; birth_year: number; total: number }>(rows: T[]) {
+  return new Map(
+    rows.map((r) => [r.athlete_id, 1 + rows.filter((o) => o.group_no === r.group_no && o.birth_year === r.birth_year && o.total > r.total).length]),
+  );
+}
+
 /** Miejsca ex aequo: 1, 2, 2, 4. */
 export function rank<T>(rows: T[], score: (row: T) => number): (T & { place: number })[] {
   const sorted = [...rows].sort((a, b) => score(b) - score(a));

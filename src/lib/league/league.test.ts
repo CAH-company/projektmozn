@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { gap, plural, seasonLabel, time } from "../format";
 import { summarize } from "../stats";
 import { clubKey, givenNames, orderName, personKey, slugify } from "./names";
-import { bestOf, defaultDiscipline, groupName, groupYears, pointsForPlace } from "./rules";
-import { rank, tally } from "./standings";
+import { bestOf, defaultDiscipline, groupFor, groupName, groupYears, pointsForPlace } from "./rules";
+import { rank, tally, yearPlaces } from "./standings";
 
 describe("punkty", () => {
   it("od 100 za zwycięstwo do 1 za 30. miejsce", () => {
@@ -77,5 +77,17 @@ describe("statystyki", () => {
   it("średnie miejsce tylko z ukończonych, bez OFLA i DNS", () => {
     const r = summarize([s(1, { total: 10000 }), s(4), s(null), s(2, { kind: "ofla" }), s(null, { status: "DNS" as const })]);
     expect([r.starts, r.finished, r.avgPlace, r.bestPlace, r.wins, r.podiums, r.avgLoss]).toEqual([3, 2, 2.5, 1, 1, 1, 2]);
+  });
+});
+
+describe("rocznik", () => {
+  it("obecna kategoria wynika z rocznika i sezonu", () => {
+    expect([groupFor(2027, 2013, true), groupFor(2027, 2014, false), groupFor(2027, 2016, true)]).toEqual([7, 8, 5]);
+    expect(groupFor(2027, 2000, true)).toBeNull();
+  });
+  it("miejsce liczy się tylko wśród rówieśników z tej samej grupy, także ex aequo", () => {
+    const row = (athlete_id: number, birth_year: number, total: number, group_no = 7) => ({ athlete_id, birth_year, total, group_no });
+    const r = yearPlaces([row(1, 2013, 100), row(2, 2014, 90), row(3, 2013, 80), row(4, 2013, 80), row(5, 2013, 70), row(6, 2013, 60, 8)]);
+    expect([1, 2, 3, 4, 5, 6].map((i) => r.get(i))).toEqual([1, 1, 2, 2, 4, 1]);
   });
 });

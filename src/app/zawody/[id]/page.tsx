@@ -2,11 +2,12 @@ import { CalendarBlankIcon, FilePdfIcon, FlagPennantIcon, PathIcon, UsersThreeIc
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Segments } from "@/components/filters";
+import { EventTrack } from "@/components/course";
+import { Segments, Tabs } from "@/components/filters";
 import { ClubLink, Empty, Name, PageHead, Place } from "@/components/ui";
 import { GENDERS, genderOf, groupsOf, pickGender, shortYears } from "@/lib/filters";
 import { eventName, gap, longDate, plural, seasonLabel, time } from "@/lib/format";
-import { DISCIPLINES, groupLetter, groupName, LETTERS } from "@/lib/league/rules";
+import { DISCIPLINES, groupLetter, groupName, isSlalom, LETTERS } from "@/lib/league/rules";
 import type { SearchParams } from "@/lib/params";
 import { getEvent, getRaces, getResults, type RaceRow, type ResultRow } from "@/lib/server/queries";
 
@@ -43,25 +44,27 @@ function Results({ rows, mixed, points }: { rows: ResultRow[]; mixed: boolean; p
   const best = Math.min(...rows.flatMap((r) => (r.place && r.total ? [r.total] : [])));
   const leader = Number.isFinite(best) ? best : null;
   const twoRuns = rows.some((r) => r.run2 != null);
+  const last = Math.max(1, ...rows.flatMap((r) => (r.place && r.total && leader ? [r.total - leader] : [])));
   const pos1 = runRank(rows, "run1");
   const pos2 = runRank(rows, "run2");
   const order = mixed
     ? [...rows].sort((a, b) => (a.place ? 0 : 1) - (b.place ? 0 : 1) || (a.total ?? Infinity) - (b.total ?? Infinity))
     : rows;
   const cols = twoRuns
-    ? "md:grid-cols-[2rem_2.5rem_minmax(0,1fr)_7.5rem_7.5rem_6rem_5rem_3rem]"
-    : "md:grid-cols-[2rem_2.5rem_minmax(0,1fr)_7rem_5rem_3rem]";
-  const line = `grid grid-cols-[2rem_minmax(0,1fr)_auto] gap-x-3 px-4 ${cols}`;
+    ? "md:grid-cols-[2rem_2.5rem_minmax(0,1fr)_7rem_7rem_5.5rem_5rem_2.5rem] lg:grid-cols-[2rem_2.5rem_minmax(0,1.1fr)_minmax(0,1fr)_7rem_7rem_5.5rem_6rem_2.5rem]"
+    : "md:grid-cols-[2rem_2.5rem_minmax(0,1fr)_7rem_5rem_2.5rem] lg:grid-cols-[2rem_2.5rem_minmax(0,1.1fr)_minmax(0,1fr)_7rem_10rem_2.5rem]";
+  const line = `grid grid-cols-[2rem_minmax(0,1fr)_auto_2rem] gap-x-3 px-4 ${cols}`;
   return (
     <div className="sheet">
-      <div className={`${line} sticky top-0 z-10 border-b border-line bg-snow py-2 text-sm font-semibold text-mute max-md:hidden`}>
+      <div className={`${line} sticky top-16 z-10 border-b border-line bg-snow py-1.5 text-sm font-semibold text-mute`}>
         <span />
-        <span>Nr</span>
+        <span className="max-md:hidden">Nr</span>
         <span>Zawodnik</span>
-        {twoRuns && <span className="text-right">1. przejazd</span>}
-        {twoRuns && <span className="text-right">2. przejazd</span>}
+        <span className="max-lg:hidden">Klub</span>
+        {twoRuns && <span className="text-right max-md:hidden">1. przejazd</span>}
+        {twoRuns && <span className="text-right max-md:hidden">2. przejazd</span>}
         <span className="text-right">Czas</span>
-        <span className="text-right">Strata</span>
+        <span className="text-right max-md:hidden">Strata</span>
         <span className="text-right">{points ? "Pkt" : ""}</span>
       </div>
       <ol className="stagger divide-y divide-line">
@@ -72,7 +75,7 @@ function Results({ rows, mixed, points }: { rows: ResultRow[]; mixed: boolean; p
             <li
               key={`${r.group_no}-${r.slug}`}
               style={{ "--i": i } as React.CSSProperties}
-              className={`${line} items-center py-2.5 transition-colors hover:bg-snow ${r.place ? "" : "text-mute"}`}
+              className={`${line} items-center py-2 transition-colors hover:bg-snow ${r.place ? "" : "text-mute"}`}
             >
               <Place n={place} />
               <span className="text-mute max-md:hidden">{r.bib}</span>
@@ -81,10 +84,16 @@ function Results({ rows, mixed, points }: { rows: ResultRow[]; mixed: boolean; p
                   <Name>{r.athlete}</Name>
                 </Link>
                 <p className="text-sm text-mute">
-                  {r.birth_year}, <ClubLink name={r.club} slug={r.club_slug} />
+                  {r.birth_year}
+                  <span className="lg:hidden">
+                    , <ClubLink name={r.club} slug={r.club_slug} />
+                  </span>
                   {mixed && `, ${r.place ? `${r.place}. ` : ""}${genderOf(r.group_no) === "dz" ? "dziewczęta" : "chłopcy"}`}
                 </p>
               </div>
+              <span className="text-sm max-lg:hidden">
+                <ClubLink name={r.club} slug={r.club_slug} />
+              </span>
               {twoRuns && (
                 <>
                   <span className="text-right max-md:hidden">
@@ -97,21 +106,28 @@ function Results({ rows, mixed, points }: { rows: ResultRow[]; mixed: boolean; p
               )}
               {r.place ? (
                 <>
-                  <div className="text-right text-lg leading-tight font-bold">
+                  <div className={`text-right leading-tight font-bold ${place && place <= 3 ? "text-xl" : "text-base"}`}>
                     {r.total != null && time(r.total)}
-                    <span className="block text-sm font-semibold text-mute md:hidden">{diff || (points ? plural(r.points, "pkt", "pkt", "pkt") : "")}</span>
+                    <span className="block text-sm font-semibold text-mute md:hidden">{diff || "\u00a0"}</span>
                   </div>
-                  <span className="text-right font-semibold text-mute max-md:hidden">{diff}</span>
-                  <span className="text-right font-bold max-md:hidden">{points ? r.points : ""}</span>
+                  <span className="text-right font-semibold text-mute max-md:hidden">
+                    {diff}
+                    {r.total != null && leader != null && r.total > leader && (
+                      <span className="mt-1 block h-1 bg-snow" aria-hidden>
+                        <span className="block h-full bg-[#7fb0ea]" style={{ width: `${((r.total - leader) / last) * 100}%` }} />
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-right font-bold">{points ? r.points : ""}</span>
                 </>
               ) : (
-                <span className="text-right text-sm md:col-span-3">
+                <span className="col-span-2 text-right text-sm md:col-span-3">
                   {STATUS[r.status]}
                   {r.note ? `, ${r.note}` : ""}
                 </span>
               )}
-              {(twoRuns || (points && r.place)) && (
-                <p className="col-start-2 col-end-4 mt-0.5 flex flex-wrap gap-x-4 text-sm md:hidden">
+              {twoRuns && (
+                <p className="col-start-2 col-end-5 mt-0.5 flex flex-wrap gap-x-4 text-sm md:hidden">
                   {twoRuns && (
                     <>
                       <span>
@@ -122,7 +138,6 @@ function Results({ rows, mixed, points }: { rows: ResultRow[]; mixed: boolean; p
                       </span>
                     </>
                   )}
-                  {points && r.place && diff && <span className="ml-auto font-semibold text-mute">{r.points} pkt</span>}
                 </p>
               )}
             </li>
@@ -168,13 +183,14 @@ export default async function EventPage({ params, searchParams }: Props) {
   // Wspólna lista ma sens tylko wtedy, gdy obie grupy mają czasy z tej samej konkurencji.
   const mixed =
     shown.length === 2 && shown[0].discipline === shown[1].discipline && shown.every((r) => r.discipline !== "PSL" && !r.from_ranking);
+  const slalom = shown.some((r) => isSlalom(r.discipline));
   const lists = mixed ? [shown] : shown.map((r) => [r]);
   const url = (o: object) => `/zawody/${event.id}?${new URLSearchParams({ plec, kat, ...o })}`;
   const sources = [...new Set(shown.flatMap((r) => r.source_url ?? []))];
 
   return (
     <>
-      <PageHead title={`${eventName(event)}, ${event.place}`}>
+      <PageHead title={`${eventName(event)}, ${event.place}`} aside={<EventTrack key={String(slalom)} slalom={slalom} className="w-80 shrink-0 max-md:hidden" />}>
         <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="inline-flex items-center gap-1.5">
             <CalendarBlankIcon size={18} className="text-ice" aria-hidden />
@@ -185,11 +201,11 @@ export default async function EventPage({ params, searchParams }: Props) {
           </Link>
         </span>
       </PageHead>
-      <div className="wrap space-y-5 pt-4">
-        <div className="grid gap-2">
-          <div className="md:max-w-md">
-            <Segments label="Płeć" options={GENDERS.map((g) => ({ text: g.text, href: url({ plec: g.id }), active: g.id === plec }))} />
+      <div className="wrap space-y-3 pt-1">
+          <div className="border-b border-line">
+            <Tabs label="Płeć" options={GENDERS.map((g) => ({ text: g.text, href: url({ plec: g.id }), active: g.id === plec }))} />
           </div>
+          <div className="sticky top-0 z-20 -mx-4 bg-white px-4 py-2 md:mx-0 md:px-0">
           <Segments
             label="Junior"
             showLabel
@@ -197,7 +213,7 @@ export default async function EventPage({ params, searchParams }: Props) {
               text: l, sub: shortYears(event.season, l), href: url({ kat: l }), active: l === kat, disabled: !letters.includes(l),
             }))}
           />
-        </div>
+          </div>
         <div className="results space-y-10" key={`${plec}${kat}`}>
           {!shown.length && <Empty>Ta grupa nie startowała w tych zawodach.</Empty>}
           {lists.map((group) => {

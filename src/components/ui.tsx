@@ -5,9 +5,9 @@ import Link from "next/link";
 export function PageHead({ title, aside, children }: { title: string; aside?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div className="bg-night text-white">
-      <div className="wrap flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pt-5 pb-5 md:pt-8">
+      <div className="wrap flex items-center justify-between gap-x-4 pt-2 pb-4 md:pt-5 md:pb-6">
         <div className="min-w-0">
-          <h1 className="text-[1.75rem] md:text-4xl">{title}</h1>
+          <h1 className="text-2xl md:text-4xl">{title}</h1>
           {children && <div className="mt-1.5 text-white/80">{children}</div>}
         </div>
         {aside}

@@ -30,6 +30,34 @@ export function Course({ className }: { className?: string }) {
   );
 }
 
+/** Trasa zawodów: slalom ma gęste bramki, gigant szeroko rozstawione. */
+export function EventTrack({ slalom, className }: { slalom: boolean; className?: string }) {
+  const n = slalom ? 11 : 5;
+  const step = 380 / n;
+  const xs = Array.from({ length: n }, (_, i) => 10 + step * (i + 0.5));
+  const top = slalom ? 22 : 10;
+  const low = slalom ? 54 : 66;
+  const h = step / 2;
+  const path = xs.map((x, i) => `C${x - h} ${i % 2 ? top : low} ${x - h} ${i % 2 ? low : top} ${x} ${i % 2 ? low : top}`).join("");
+  return (
+    <svg viewBox="0 0 400 76" className={className} aria-hidden>
+      <path pathLength={1} className="draw" d={`M${10 - h} ${low}${path}`} fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+      {xs.map((x, i) => {
+        const y = i % 2 ? low - 8 : top + 26;
+        const color = i % 2 ? "#6db1ff" : "#ff5a64";
+        return slalom ? (
+          <path key={x} d={`M${x} ${y}v-18`} stroke={color} strokeWidth="3.5" strokeLinecap="round" />
+        ) : (
+          <g key={x}>
+            <path d={`M${x - 9} ${y}v-20M${x + 9} ${y}v-20`} stroke={color} strokeWidth="2.5" strokeLinecap="round" />
+            <path d={`M${x - 9} ${y - 19}h18v10h-18z`} fill={color} />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 /** Ta sama trasa w poziomie, na telefon. */
 export function CourseStrip({ className }: { className?: string }) {
   return (

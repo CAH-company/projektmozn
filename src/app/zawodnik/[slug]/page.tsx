@@ -1,15 +1,15 @@
-import { ShieldChevronIcon } from "@phosphor-icons/react/dist/ssr";
+import { CaretDownIcon } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Segments, SeasonSelect } from "@/components/filters";
+import { Tabs, SeasonSelect } from "@/components/filters";
 import { FormChart, type FormPoint } from "@/components/form-chart";
 import { Empty, Figures, PageHead, Place } from "@/components/ui";
 import { CATEGORIES, genderOf } from "@/lib/filters";
 import { decimal, eventName, gap, plural, seasonLabel, shortDate, time } from "@/lib/format";
-import { DISCIPLINES, groupLetter, isSlalom, junior } from "@/lib/league/rules";
+import { DISCIPLINES, groupFor, groupLetter, groupYears, isSlalom, junior } from "@/lib/league/rules";
 import { pickNumber, type SearchParams } from "@/lib/params";
-import { getAthlete, getAthleteStandings, getAthleteStarts, type AthleteStart } from "@/lib/server/queries";
+import { getAthlete, getAthleteStandings, getAthleteStarts, getSeasons, type AthleteStart } from "@/lib/server/queries";
 import { lossPct, summarize } from "@/lib/stats";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: SearchParams };
@@ -28,16 +28,16 @@ const TYPES = [
 
 function History({ starts }: { starts: AthleteStart[] }) {
   const line =
-    "grid grid-cols-[2rem_minmax(0,1fr)_auto] gap-x-3 px-4 md:grid-cols-[2rem_minmax(0,1fr)_6rem_6rem_6rem_5rem_4rem_3rem]";
+    "grid grid-cols-[2rem_minmax(0,1fr)_auto_2rem] gap-x-3 px-4 md:grid-cols-[2rem_minmax(0,1fr)_6rem_6rem_6rem_5rem_4rem_3rem]";
   return (
     <div className="sheet">
-      <div className={`${line} border-b border-line bg-snow py-2 text-sm font-semibold text-mute max-md:hidden`}>
+      <div className={`${line} border-b border-line bg-snow py-1.5 text-sm font-semibold text-mute`}>
         <span className="col-start-2">Zawody</span>
-        <span className="text-right">1. przejazd</span>
-        <span className="text-right">2. przejazd</span>
+        <span className="text-right max-md:hidden">1. przejazd</span>
+        <span className="text-right max-md:hidden">2. przejazd</span>
         <span className="text-right">Czas</span>
-        <span className="text-right">Strata</span>
-        <span className="text-right">Strata %</span>
+        <span className="text-right max-md:hidden">Strata</span>
+        <span className="text-right max-md:hidden">Strata %</span>
         <span className="text-right">Pkt</span>
       </div>
       <ol className="stagger divide-y divide-line">
@@ -45,7 +45,7 @@ function History({ starts }: { starts: AthleteStart[] }) {
           const loss = lossPct(s);
           const cell = "text-right max-md:hidden";
           return (
-            <li key={s.event_id} style={{ "--i": i } as React.CSSProperties} className={`${line} items-center py-2.5 transition-colors hover:bg-snow ${s.place ? "" : "text-mute"}`}>
+            <li key={s.event_id} style={{ "--i": i } as React.CSSProperties} className={`${line} items-center py-2 transition-colors hover:bg-snow ${s.place ? "" : "text-mute"}`}>
               <Place n={s.place} />
               <div className="min-w-0">
                 <Link href={`/zawody/${s.event_id}?kat=${groupLetter(s.group_no)}&plec=${genderOf(s.group_no)}`} prefetch={false} className="font-bold hover:text-brand">
@@ -61,25 +61,20 @@ function History({ starts }: { starts: AthleteStart[] }) {
                   <span className={cell}>{s.run2 != null ? time(s.run1) : ""}</span>
                   <span className={cell}>{s.run2 != null ? time(s.run2) : ""}</span>
                   <div className="text-right text-lg leading-tight font-bold">
-                    {s.total != null ? time(s.total) : <span className="text-sm font-semibold md:hidden">{s.points} pkt</span>}
+                    {s.total != null && time(s.total)}
                     {s.total != null && <span className="block text-sm font-semibold text-mute md:hidden">{gap(s.total, s.best) || "zwycięstwo"}</span>}
                   </div>
                   <span className={`${cell} font-semibold text-mute`}>{gap(s.total, s.best)}</span>
                   <span className={`${cell} text-mute`}>{loss ? decimal(loss) : ""}</span>
-                  <span className={`${cell} font-bold`}>{s.kind === "liga" ? s.points : ""}</span>
-                  {s.total != null && (
-                    <p className="col-start-2 col-end-4 flex flex-wrap gap-x-4 text-sm md:hidden">
-                      {s.run2 != null && (
-                        <span>
-                          {time(s.run1)} + {time(s.run2)}
-                        </span>
-                      )}
-                      {s.kind === "liga" && <span className="ml-auto font-semibold text-mute">{s.points} pkt</span>}
+                  <span className="text-right font-bold">{s.kind === "liga" ? s.points : ""}</span>
+                  {s.total != null && s.run2 != null && (
+                    <p className="col-start-2 col-end-5 text-sm md:hidden">
+                      {time(s.run1)} + {time(s.run2)}
                     </p>
                   )}
                 </>
               ) : (
-                <span className="text-right text-sm md:col-span-6">{STATUS[s.status]}</span>
+                <span className="col-span-2 text-right text-sm md:col-span-6">{STATUS[s.status]}</span>
               )}
             </li>
           );
@@ -92,97 +87,156 @@ function History({ starts }: { starts: AthleteStart[] }) {
 export default async function AthletePage({ params, searchParams }: Props) {
   const athlete = (await getAthlete((await params).slug)) ?? notFound();
   const p = await searchParams;
-  const [all, standings] = await Promise.all([getAthleteStarts(athlete.id), getAthleteStandings(athlete.id)]);
+  const [all, standings, league] = await Promise.all([getAthleteStarts(athlete.id), getAthleteStandings(athlete.id), getSeasons()]);
   const seasons = [...new Set(all.map((s) => s.season))];
   const season = pickNumber(p.sezon, seasons, 0);
   const type = TYPES.find((t) => t.id === p.typ) ?? TYPES[0];
   const inSeason = all.filter((s) => !season || s.season === season);
   const starts = inSeason.filter(type.test);
   const st = summarize(starts);
-  const maxSpread = Math.max(1, ...st.spread.map((x) => x.count));
   const latest = all.find((s) => s.club);
+  const last = all.find((s) => s.kind === "liga" && s.status !== "DNS");
+  const nowYear = league[0]?.year ?? all[0]?.season;
+  const nowGroup = nowYear ? groupFor(nowYear, athlete.birth_year, athlete.girl) : null;
+  const now = standings.find((s) => s.season === nowYear && s.category === "gen");
+  const age = new Date().getFullYear() - athlete.birth_year;
+  const facts: { label: string; value: React.ReactNode; note?: React.ReactNode }[] = [
+    { label: "Wiek", value: plural(age, "rok", "lata", "lat"), note: `rocznik ${athlete.birth_year}` },
+    {
+      label: "Kategoria",
+      value: nowGroup ? junior(nowGroup) : "poza ligą",
+      note: nowGroup ? `roczniki ${groupYears(nowYear, nowGroup).join("–")}` : `w sezonie ${seasonLabel(nowYear)}`,
+    },
+    {
+      label: "Klub",
+      value: latest?.club_slug ? (
+        <Link href={`/klub/${latest.club_slug}`} className="link">
+          {latest.club}
+        </Link>
+      ) : (
+        "bez klubu"
+      ),
+      note: latest && latest.season !== nowYear ? `ostatnio w sezonie ${seasonLabel(latest.season)}` : undefined,
+    },
+    {
+      label: `Generalka ${seasonLabel(nowYear)}`,
+      value: now ? (
+        <Link href={`/ranking?sezon=${nowYear}&kat=${groupLetter(now.group_no)}&plec=${genderOf(now.group_no)}`} className="link">
+          {now.place}. miejsce
+        </Link>
+      ) : (
+        "bez punktów"
+      ),
+      note: now && `na ${now.size} w kategorii, ${now.total} pkt`,
+    },
+    {
+      label: `Wśród rocznika ${athlete.birth_year}`,
+      value: now ? `${now.year_place}. miejsce` : "bez punktów",
+      note: now && `na ${now.year_size} z punktami`,
+    },
+    {
+      label: "Ostatni start",
+      value: last ? (
+        <Link href={`/zawody/${last.event_id}?kat=${groupLetter(last.group_no)}&plec=${genderOf(last.group_no)}`} className="link">
+          {last.place ? `${last.place}. miejsce` : STATUS[last.status]}
+        </Link>
+      ) : (
+        "brak"
+      ),
+      note: last && `${eventName(last)}, ${shortDate(last.date)}`,
+    },
+  ];
   const url = (o: object) => `/zawodnik/${athlete.slug}?${new URLSearchParams({ sezon: String(season || "all"), typ: type.id, ...o })}`;
-  const form: FormPoint[] = [...starts].reverse().map((s) => {
-    const loss = s.status === "OK" ? lossPct(s) : null;
-    return {
+  const form: FormPoint[] = starts
+    .filter((s) => s.kind === "liga")
+    .reverse()
+    .map((s) => ({
       label: `${eventName(s)} ${seasonLabel(s.season)}`,
       season: seasonLabel(s.season),
-      loss,
-      mark: s.status !== "OK" ? s.status : loss == null ? "none" : "time",
-      detail: `${DISCIPLINES[s.discipline].toLowerCase()}${s.place ? `, ${s.place}. miejsce` : ""}`,
-    };
-  });
+      place: s.status === "OK" ? s.place : null,
+      mark: s.status === "OK" ? "place" : s.status,
+      detail: `${DISCIPLINES[s.discipline].toLowerCase()}${s.place ? `, ${s.starters} na starcie` : ""}`,
+    }));
   const compare = TYPES.slice(1).map((t) => ({ ...t, s: summarize(inSeason.filter(t.test)) })).filter((x) => x.s.starts);
   const ranks = seasons.map((y) => ({ year: y, rows: standings.filter((s) => s.season === y) })).filter((x) => x.rows.length && (!season || x.year === season));
 
   return (
     <>
-      <PageHead
-        title={athlete.name}
-        aside={
-          <SeasonSelect
-            options={[
-              { text: "Wszystkie sezony", href: url({ sezon: "all" }), active: !season },
-              ...seasons.map((y) => ({ text: `Sezon ${seasonLabel(y)}`, href: url({ sezon: y }), active: y === season })),
-            ]}
-          />
-        }
-      >
-        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span>Rocznik {athlete.birth_year}</span>
-          {all[0] && <span>{junior(all[0].group_no)}</span>}
-          {latest?.club_slug && (
-            <Link href={`/klub/${latest.club_slug}`} className="inline-flex items-center gap-1.5 underline underline-offset-3 hover:text-ice focus-visible:outline-ice">
-              <ShieldChevronIcon size={18} className="text-ice" aria-hidden />
-              {latest.club}
-            </Link>
-          )}
-        </span>
-      </PageHead>
+      <PageHead title={athlete.name} />
 
       <div className="wrap space-y-10 pt-4">
-        <section className="space-y-4" aria-label="Statystyki">
-          <div className="md:max-w-md">
-            <Segments label="Konkurencja" options={TYPES.map((t) => ({ text: t.text, href: url({ typ: t.id }), active: t === type }))} />
+        <dl className="sheet grid grid-cols-2 gap-px bg-line md:grid-cols-3" aria-label="Obecnie">
+          {facts.map((f) => (
+            <div key={f.label} className="bg-white px-4 py-2.5">
+              <dt className="text-sm text-mute">{f.label}</dt>
+              <dd className="text-lg leading-snug font-bold">
+                {f.value}
+                {f.note && <span className="block text-sm font-normal text-mute">{f.note}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+
+        <section className="space-y-4" aria-labelledby="starty">
+          <h2 id="starty" className="text-2xl">
+            Starty
+          </h2>
+          <div className="flex flex-wrap items-end justify-between gap-x-6 border-b border-line">
+            <Tabs label="Konkurencja" options={TYPES.map((t) => ({ text: t.text, href: url({ typ: t.id }), active: t === type }))} />
+            <div className="pb-2">
+              <SeasonSelect
+                light
+                options={[
+                  { text: "Wszystkie sezony", href: url({ sezon: "all" }), active: !season },
+                  ...seasons.map((y) => ({ text: `Sezon ${seasonLabel(y)}`, href: url({ sezon: y }), active: y === season })),
+                ]}
+              />
+            </div>
           </div>
-          <div className="results space-y-4" key={`${season}${type.id}`}>
-            {!st.starts ? (
-              <Empty>Brak startów w lidze dla tego wyboru.</Empty>
-            ) : (
-              <>
+          <div className="results space-y-10" key={`${season}${type.id}`}>
+            {!starts.length && <Empty>Brak startów dla tego wyboru.</Empty>}
+            {form.length > 0 && (
+              <div>
+                <h3 className="text-xl">Zajmowane miejsca</h3>
+                <FormChart points={form} />
+              </div>
+            )}
+            {starts.length > 0 && (
+              <div>
+                <h3 className="mb-3 text-xl">Historia startów</h3>
+                {seasons
+                  .filter((y) => starts.some((s) => s.season === y))
+                  .map((y, n) => {
+                    const list = starts.filter((s) => s.season === y);
+                    return (
+                      <details key={y} open={n === 0} className="group/season border-b border-line">
+                        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 font-bold hover:text-brand [&::-webkit-details-marker]:hidden">
+                          <CaretDownIcon size={18} weight="bold" className="-rotate-90 text-mute transition-transform group-open/season:rotate-0" aria-hidden />
+                          {seasonLabel(y)}
+                          <span className="font-normal text-mute">{plural(list.length, "start", "starty", "startów")}</span>
+                        </summary>
+                        <History starts={list} />
+                      </details>
+                    );
+                  })}
+              </div>
+            )}
+            {st.starts > 0 && (
+              <div className="space-y-6">
+                <h3 className="text-xl">Statystyki</h3>
                 <Figures
                   items={[
-                    { value: decimal(st.avgPlace), label: "średnie miejsce" },
+                    { value: st.wins, label: "wygranych" },
+                    { value: st.podiums, label: "razy na podium" },
                     { value: st.bestPlace ?? "–", label: "najlepsze miejsce" },
-                    { value: st.starts, label: "startów w lidze" },
-                    { value: st.podiums, label: `na podium, w tym wygrane: ${st.wins}` },
+                    { value: decimal(st.avgPlace), label: "średnie miejsce" },
                     { value: `${Math.round(st.finishRate!)}%`, label: "ukończonych startów" },
                     { value: st.avgLoss == null ? "–" : `${decimal(st.avgLoss)}%`, label: "średnia strata do zwycięzcy" },
                   ]}
                 />
-                <div className="grid gap-8 pt-4 md:grid-cols-2">
-                  <div>
-                    <h2 className="mb-3 text-xl">Zajmowane miejsca</h2>
-                    <dl className="space-y-2">
-                      {st.spread.map((x, i) => (
-                        <div key={x.label} className="grid grid-cols-[7rem_1fr_2rem] items-center gap-3">
-                          <dt className="text-sm text-mute">{x.label}</dt>
-                          <dd className="order-3 text-right font-bold">{x.count}</dd>
-                          <div className="h-4 bg-snow">
-                            {x.count > 0 && (
-                              <div
-                                className={`grow h-full ${x.label === "Nieukończone" ? "bg-[#9fb2c8]" : "bg-brand"}`}
-                                style={{ width: `${(x.count / maxSpread) * 100}%`, "--i": i * 3 } as React.CSSProperties}
-                              />
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </dl>
-                  </div>
                   {compare.length > 0 && (
                     <div>
-                      <h2 className="mb-3 text-xl">Gigant i slalom</h2>
+                      <h4 className="mb-2 font-bold">Gigant i slalom</h4>
                       <table className="w-full text-right">
                         <thead className="border-b border-line text-sm text-mute">
                           <tr>
@@ -207,21 +261,14 @@ export default async function AthletePage({ params, searchParams }: Props) {
                       </table>
                     </div>
                   )}
-                </div>
-                {form.length >= 3 && (
-                  <div className="pt-4">
-                    <h2 className="mb-1 text-xl">Wszystkie starty</h2>
-                    <FormChart points={form} />
-                  </div>
-                )}
-              </>
+              </div>
             )}
           </div>
         </section>
 
         {ranks.length > 0 && (
           <section>
-            <h2 className="mb-3 text-xl">Miejsca w rankingach</h2>
+            <h2 className="mb-3 text-xl">Rankingi sezon po sezonie</h2>
             <table className="sheet w-[calc(100%+2rem)] text-center md:w-full">
               <thead className="bg-snow text-sm text-mute">
                 <tr>
@@ -267,18 +314,7 @@ export default async function AthletePage({ params, searchParams }: Props) {
           </section>
         )}
 
-        <section className="results space-y-6">
-          <h2 className="text-xl">Historia startów</h2>
-          {seasons
-            .filter((y) => starts.some((s) => s.season === y))
-            .map((y) => (
-              <div key={`${y}${type.id}`}>
-                <h3 className="mb-2 text-lg">{seasonLabel(y)}</h3>
-                <History starts={starts.filter((s) => s.season === y)} />
-              </div>
-            ))}
-          <p className="text-sm text-mute">Statystyki obejmują edycje ligi. Starty w OFLA są tylko w historii.</p>
-        </section>
+        <p className="text-sm text-mute">Wykres i statystyki obejmują edycje ligi. Starty w OFLA są tylko w historii.</p>
       </div>
     </>
   );

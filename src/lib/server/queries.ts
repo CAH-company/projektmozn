@@ -75,8 +75,9 @@ export const getResults = (raceIds: number[]) =>
   );
 
 export const getWinners = (eventId: number) =>
-  query<{ group_no: number; athlete: string; slug: string; club: string | null }>(
-    `select r.group_no, a.name as athlete, a.slug, c.name as club
+  query<{ group_no: number; athlete: string; slug: string; club: string | null; total: number | null; second: number | null }>(
+    `select r.group_no, a.name as athlete, a.slug, c.name as club, x.total,
+       (select min(y.total) from results y where y.race_id = r.id and y.place > 1) as second
      from results x join races r on r.id = x.race_id join athletes a on a.id = x.athlete_id left join clubs c on c.id = x.club_id
      where r.event_id = $1::int and x.place = 1 order by r.group_no`,
     [eventId],
@@ -197,10 +198,16 @@ export const getAthleteStarts = (id: number) =>
   );
 
 export const getAthleteStandings = (id: number) =>
-  query<{ season: number; category: Category; group_no: number; place: number; total: number; counted: number[]; size: number }>(
+  query<{ season: number; category: Category; group_no: number; place: number; total: number; counted: number[]; size: number; year_place: number; year_size: number }>(
     `select s.season, s.category, s.group_no, s.place, s.total, s.counted,
-       (select count(*)::int from standings o where o.season = s.season and o.category = s.category and o.group_no = s.group_no) as size
-     from standings s where s.athlete_id = $1::int order by s.season desc, s.category`,
+       (select count(*)::int from standings o where o.season = s.season and o.category = s.category and o.group_no = s.group_no) as size,
+       y.year_place, y.year_size
+     from standings s cross join lateral (
+       select (count(*) filter (where o.total > s.total) + 1)::int as year_place, count(*)::int as year_size
+       from standings o join athletes b on b.id = o.athlete_id
+       where o.season = s.season and o.category = s.category and o.group_no = s.group_no
+         and b.birth_year = (select birth_year from athletes where id = s.athlete_id)
+     ) y where s.athlete_id = $1::int order by s.season desc, s.category`,
     [id],
   );
 

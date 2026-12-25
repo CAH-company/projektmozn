@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { SeasonSelect, Segments } from "@/components/filters";
+import { SeasonSelect, Tabs } from "@/components/filters";
 import { Empty, Figures, Name, PageHead, Place } from "@/components/ui";
 import { GENDERS, genderOf, pickGender } from "@/lib/filters";
 import { number, seasonLabel } from "@/lib/format";
@@ -64,8 +64,8 @@ export default async function ClubPage({ params, searchParams }: Props) {
 
         <section className="space-y-3">
           <h2 className="text-xl">Zawodnicy z punktami</h2>
-          <div className="md:max-w-md">
-            <Segments label="Płeć" options={GENDERS.map((g) => ({ text: g.text, href: url({ plec: g.id }), active: g.id === plec }))} />
+          <div>
+            <Tabs label="Płeć" options={GENDERS.map((g) => ({ text: g.text, href: url({ plec: g.id }), active: g.id === plec }))} />
           </div>
           <div className="results">
             {!members.length ? (

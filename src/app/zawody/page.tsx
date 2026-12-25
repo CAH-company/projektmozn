@@ -1,7 +1,7 @@
 import { CaretRightIcon } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SeasonSelect, Segments } from "@/components/filters";
+import { SeasonSelect, Tabs } from "@/components/filters";
 import { Empty, PageHead } from "@/components/ui";
 import { eventName, plural, seasonLabel } from "@/lib/format";
 import { disciplineList, isSlalom } from "@/lib/league/rules";
@@ -60,9 +60,9 @@ export default async function Events({ searchParams }: { searchParams: SearchPar
           />
         }
       />
-      <div className="wrap space-y-5 pt-4">
-        <div className="md:max-w-md">
-          <Segments
+      <div className="wrap space-y-4 pt-1">
+        <div className="border-b border-line">
+          <Tabs
             label="Konkurencja"
             options={[
               { text: "Wszystkie", href: url({ typ: "all" }), active: typ === "all" },
