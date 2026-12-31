@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { EventLink, JuniorPicker, JuniorProvider, Podiums, Ranking, type Person } from "@/components/home-board";
 import { Place, SearchForm } from "@/components/ui";
+import { Welcome } from "@/components/welcome";
 import { yearsLabel } from "@/lib/filters";
 import { eventName, longDate, number, plural, seasonLabel, time } from "@/lib/format";
 import { disciplineList, groupLetter, GROUPS, isGirls, LETTERS } from "@/lib/league/rules";
@@ -19,6 +20,7 @@ export default async function Home() {
 
   return (
     <>
+      <Welcome />
       <div className="bg-night text-white">
         <div className="wrap grid items-center gap-x-10 gap-y-4 pt-3 pb-6 md:grid-cols-2 md:pt-8 md:pb-10">
           <h1 className="text-[1.75rem] md:text-[2.75rem]">Wyniki Ligi MOZN</h1>

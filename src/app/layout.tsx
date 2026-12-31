@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/kluby", label: "Kluby" },
   { href: "/zawody", label: "Zawody" },
   { href: "/szukaj", label: "Szukaj" },
+  { href: "/jak-korzystac", label: "Jak korzystać" },
 ];
 
 export const metadata: Metadata = {
