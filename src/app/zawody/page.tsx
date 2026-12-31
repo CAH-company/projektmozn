@@ -45,7 +45,7 @@ export default async function Events({ searchParams }: { searchParams: SearchPar
   if (!seasons.length) return <Empty>Nie ma jeszcze żadnych zawodów.</Empty>;
   const season = pickNumber(p.sezon, seasons.map((s) => s.year), seasons[0].year);
   const typ = p.typ === "gs" || p.typ === "sl" || p.typ === "psl" ? p.typ : "all";
-  const events = (await getEvents(season)).filter((e) =>
+  const events = (await getEvents(season)).filter((e) => e.disciplines.length).filter((e) =>
     typ === "gs" ? e.disciplines.includes("GS") : typ === "sl" ? e.disciplines.some(isSlalom) : typ === "psl" ? e.disciplines.includes("PSL") : true,
   );
   const ofla = events.filter((e) => e.kind === "ofla");

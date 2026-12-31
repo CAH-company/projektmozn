@@ -11,7 +11,15 @@ export interface Season {
   name: string;
   finished: boolean;
 }
-export const getSeasons = cache(() => query<Season>("select year, name, finished from seasons order by year desc"));
+/** Sezony widoczne na stronie: tylko te, które mają już wyniki. */
+export const getSeasons = cache(() =>
+  query<Season>(
+    `select year, name, finished from seasons s
+     where exists (select 1 from events e join races r on r.event_id = e.id where e.season = s.year) order by year desc`,
+  ),
+);
+/** Wszystkie sezony, także z samymi zapowiedzianymi zawodami (panel). */
+export const getAllSeasons = () => query<Season>("select year, name, finished from seasons order by year desc");
 
 export interface EventRow {
   id: number;
@@ -31,7 +39,7 @@ const EVENT = `select e.id, e.season, e.kind, e.no, to_char(e.date, 'YYYY-MM-DD'
 export const getEvents = (season: number) => query<EventRow>(`${EVENT} where e.season = $1::int order by e.date desc, e.no desc`, [season]);
 export const getEvent = cache(async (id: number) => (await query<EventRow>(`${EVENT} where e.id = $1::int`, [id]))[0] ?? null);
 export const getLatestEvent = async () =>
-  (await query<EventRow>(`${EVENT} where e.kind = 'liga' order by e.date desc limit 1`))[0] ?? null;
+  (await query<EventRow>(`${EVENT} where e.kind = 'liga' and exists (select 1 from races r where r.event_id = e.id) order by e.date desc limit 1`))[0] ?? null;
 
 export interface RaceRow {
   id: number;
@@ -44,10 +52,16 @@ export interface RaceRow {
   runs: number;
   source_url: string | null;
   from_ranking: boolean;
+  /** plik, z którego pochodzą wyniki; null przy imporcie historii */
+  upload_id: number | null;
+  filename: string | null;
+  results: number;
 }
 export const getRaces = (eventId: number) =>
   query<RaceRow>(
-    `select id, group_no, discipline, gates, setter, courses, source_url, from_ranking,
+    `select id, group_no, discipline, gates, setter, courses, source_url, from_ranking, upload_id,
+       (select u.filename from uploads u where u.id = races.upload_id) as filename,
+       (select count(*)::int from results x where x.race_id = races.id) as results,
        case when exists (select 1 from results x where x.race_id = races.id and x.run2 is not null) then 2 else 1 end as runs
      from races where event_id = $1::int order by group_no`,
     [eventId],
@@ -105,6 +119,28 @@ export const getResults = (raceIds: number[]) =>
      where x.race_id in (select value::int from json_array_elements_text($1::text::json))
      order by x.place nulls last, case x.status when 'DNF' then 1 when 'DSQ' then 2 else 3 end, x.bib, a.name`,
     [JSON.stringify(raceIds)],
+  );
+
+/** Wynik do poprawienia w panelu, razem z identyfikatorami. */
+export interface EditableResult extends ResultRow {
+  id: number;
+  race_id: number;
+  event_id: number;
+  club_id: number | null;
+}
+const EDITABLE = `select x.id, x.race_id, r.event_id, x.club_id, r.group_no, a.name as athlete, a.slug, a.birth_year,
+    c.name as club, c.slug as club_slug, x.bib, x.status, x.place, x.run1, x.run2, x.total, x.points, x.note
+  from results x join races r on r.id = x.race_id join athletes a on a.id = x.athlete_id left join clubs c on c.id = x.club_id`;
+export const getEditableResults = (raceId: number) =>
+  query<EditableResult>(`${EDITABLE} where x.race_id = $1::int order by x.place nulls last, x.status, x.bib, a.name`, [raceId]);
+export const getEditableResult = async (id: number) => (await query<EditableResult>(`${EDITABLE} where x.id = $1::int`, [id]))[0] ?? null;
+
+export const getAllClubs = () => query<{ id: number; name: string }>("select id, name from clubs order by name");
+/** Podpowiedzi nazwisk: zawodnicy tej płci w wieku zbliżonym do kategorii. */
+export const getAthleteNames = (girl: boolean, from: number, to: number) =>
+  query<{ name: string; birth_year: number }>(
+    "select name, birth_year from athletes where girl = $1::boolean and birth_year between $2::int and $3::int order by name",
+    [girl, from - 1, to + 1],
   );
 
 export interface PodiumRow {

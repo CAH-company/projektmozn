@@ -19,7 +19,7 @@ Bez `DATABASE_URL` aplikacja używa lokalnej bazy z `data/pglite`, a panel `/adm
 
 | Polecenie | Co robi |
 | --- | --- |
-| `npm test` | zasady punktacji i formatowanie |
+| `npm test` | zasady punktacji, formatowanie, wgrywanie plików i poprawianie wyników |
 | `npm run check:history` | porównuje przeliczone rankingi z oficjalnymi (wymaga `data/pdf`) |
 | `npx tsx scripts/check-import.ts` | wgrywa ostatnią edycję drogą panelu i porównuje rankingi |
 | `npx tsx scripts/courses.ts --write` | uzupełnia trasy i drabinki slalomu równoległego z PDF-ów (po `seed.ts`; `--remote` dla bazy produkcyjnej) |
@@ -33,7 +33,8 @@ Bez `DATABASE_URL` aplikacja używa lokalnej bazy z `data/pglite`, a panel `/adm
 
 ## Zasady
 
-- Konkurencja: dwa przejazdy to slalom, jeden to gigant. Wyjątki admin zaznacza przy dodawaniu albo później przez „Popraw”.
+- Konkurencja: dwa przejazdy to slalom, jeden to gigant. Wyjątki admin zaznacza przy dodawaniu albo później w panelu przez „Edytuj”.
+- Zawody mogą mieć dowolną liczbę plików i dowolny podział na grupy (np. 1–4 i 6–12). Zawody bez wyników widać tylko w panelu.
 - Limity zaliczanych startów dla sezonów: `src/lib/league/rules.ts`.
 - Punkty zawodnika idą do klubu z jego ostatniego startu w sezonie, tak jak w rankingach MOZN.
 - W zakończonych sezonach obowiązują punkty z oficjalnych rankingów.

@@ -64,14 +64,21 @@ export function disciplineList(list: Discipline[]) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** Grupy, które jednego dnia jadą tę samą konkurencję. */
-export const BANDS = [
-  { id: "old", label: "Grupy 7–12", from: 7, to: 12, options: ["GS", "SL"] },
-  { id: "mid", label: "Grupy 5–6", from: 5, to: 6, options: ["GS", "SL-KL"] },
-  { id: "young", label: "Grupy 1–4", from: 1, to: 4, options: ["GS", "KR"] },
-] as const satisfies { id: string; label: string; from: number; to: number; options: Discipline[] }[];
-export type BandId = (typeof BANDS)[number]["id"];
-export const bandOf = (group: number) => BANDS.find((b) => group >= b.from && group <= b.to)!;
+/** Wybór admina: gigant albo konkurencja techniczna, która dla każdej grupy nazywa się inaczej. */
+export type Variant = "gs" | "sl";
+export const variantOf = (d: Discipline): Variant => (d === "GS" ? "gs" : "sl");
+export const disciplineFor = (group: number, v: Variant): Discipline => defaultDiscipline(group, v === "gs" ? 1 : 2);
+
+/** Numery grup jako przedziały: [1, 2, 3, 4, 7] → „1–4, 7” */
+export function groupRanges(groups: number[]): string {
+  const out: [number, number][] = [];
+  for (const g of [...new Set(groups)].sort((a, b) => a - b)) {
+    const last = out.at(-1);
+    if (last && last[1] === g - 1) last[1] = g;
+    else out.push([g, g]);
+  }
+  return out.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(", ");
+}
 
 /**
  * Ile najlepszych startów liczy się do generalki.

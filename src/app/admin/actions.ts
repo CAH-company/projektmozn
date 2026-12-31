@@ -2,9 +2,11 @@
 
 import { redirect } from "next/navigation";
 import { db, query } from "@/lib/db";
-import { BANDS, type BandId } from "@/lib/league/rules";
-import type { Discipline } from "@/lib/league/types";
+import { parseTimeInput } from "@/lib/format";
+import { disciplineFor, GROUPS } from "@/lib/league/rules";
+import type { Discipline, Status } from "@/lib/league/types";
 import { localAdmin, requireAdmin, supabase } from "@/lib/server/auth";
+import { createEvent, deleteRace, deleteResult, saveResult, updateEvent, type EventFields } from "@/lib/server/edit";
 import { ImportError, publish } from "@/lib/server/import";
 import { recomputeSeason } from "@/lib/server/recompute";
 
@@ -12,13 +14,41 @@ export type FormState = { error: string } | null;
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 
+const id = (form: FormData, name: string) => {
+  const n = Number(form.get(name));
+  return Number.isSafeInteger(n) && n > 0 && n < 2 ** 31 ? n : 0;
+};
+
 function disciplines(form: FormData) {
-  const out: Partial<Record<BandId, Discipline>> = {};
-  for (const b of BANDS) {
-    const v = b.options.find((o) => o === form.get(`d:${b.id}`));
-    if (v) out[b.id] = v;
+  const out: Partial<Record<number, Discipline>> = {};
+  for (const g of GROUPS) {
+    const v = form.get(`d:${g}`);
+    if (v === "gs" || v === "sl") out[g] = disciplineFor(g, v);
   }
   return out;
+}
+
+function eventFields(form: FormData): EventFields | { error: string } {
+  const season = Number(text(form, "season"));
+  const no = Number(text(form, "no"));
+  const date = text(form, "date");
+  const place = text(form, "place").slice(0, 100);
+  if (!Number.isInteger(season) || season < 2000 || season > 2100) return { error: "Podaj sezon, np. 2027." };
+  if (!Number.isInteger(no) || no < 1 || no > 30) return { error: "Podaj numer edycji od 1 do 30." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) return { error: "Podaj datę zawodów." };
+  if (!place) return { error: "Podaj miejsce zawodów." };
+  return { season, no, date, place, kind: form.get("kind") === "ofla" ? "ofla" : "liga" };
+}
+
+/** Wykonuje zapis; błąd dla admina zwraca jako tekst, nieoczekiwany trafia do logów. */
+async function attempt<T>(run: () => Promise<T>): Promise<{ value: T } | { error: string }> {
+  try {
+    return { value: await run() };
+  } catch (e) {
+    if (e instanceof ImportError) return { error: e.message };
+    console.error(e);
+    return { error: "Nie udało się zapisać. Nic nie zostało zmienione, spróbuj ponownie." };
+  }
 }
 
 export async function login(_: FormState, form: FormData): Promise<FormState> {
@@ -57,69 +87,99 @@ export async function upload(_: FormState, form: FormData): Promise<FormState> {
     );
     ids.push(row.id);
   }
-  redirect(`/admin/podglad?pliki=${ids.join(",")}`);
+  const event = id(form, "event");
+  redirect(`/admin/podglad?pliki=${ids.join(",")}${event ? `&zawody=${event}` : ""}`);
 }
 
 export async function publishImport(_: FormState, form: FormData): Promise<FormState> {
   await requireAdmin();
   const uploadIds = text(form, "uploads").split(",").map(Number).filter((n) => Number.isSafeInteger(n) && n > 0);
-  const season = Number(text(form, "season"));
-  const no = Number(text(form, "no"));
-  const date = text(form, "date");
-  const place = text(form, "place");
-  if (!Number.isInteger(season) || season < 2000 || season > 2100) return { error: "Podaj sezon, np. 2027." };
-  if (!Number.isInteger(no) || no < 1 || no > 30) return { error: "Podaj numer edycji od 1 do 30." };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Podaj datę zawodów." };
-  if (!place) return { error: "Podaj miejsce zawodów." };
+  const eventId = id(form, "event");
+  // Przy zawodach wybranych wcześniej sezon, numer, datę i miejsce bierze publish() z bazy.
+  const fields = eventId ? { season: 0, no: 0, date: "", place: "", kind: "liga" as const } : eventFields(form);
+  if ("error" in fields) return fields;
   const choices: Record<string, string> = {};
   for (const [k, v] of form) if ((k.startsWith("a:") || k.startsWith("c:")) && typeof v === "string") choices[k] = v;
 
-  let id: number;
-  try {
-    id = await publish(await db(), {
-      uploadIds, season, no, date, place, choices,
-      kind: form.get("kind") === "ofla" ? "ofla" : "liga",
-      disciplines: disciplines(form),
-      replace: form.get("replace") === "on",
-    });
-  } catch (e) {
-    if (e instanceof ImportError) return { error: e.message };
-    console.error(e);
-    return { error: "Nie udało się zapisać wyników. Nic nie zostało zmienione, spróbuj ponownie." };
-  }
-  redirect(`/zawody/${id}`);
+  const saved = await attempt(async () =>
+    publish(await db(), { ...fields, uploadIds, choices, eventId: eventId || undefined, disciplines: disciplines(form), replace: form.get("replace") === "on" }),
+  );
+  if ("error" in saved) return saved;
+  redirect(`/admin/zawody/${saved.value}?zapisano=1`);
 }
 
-export async function updateEvent(_: FormState, form: FormData): Promise<FormState> {
+export async function addEvent(_: FormState, form: FormData): Promise<FormState> {
   await requireAdmin();
-  const id = Number(text(form, "id"));
-  const date = text(form, "date");
-  const place = text(form, "place");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !place) return { error: "Podaj datę i miejsce zawodów." };
-  const chosen = disciplines(form);
-  await (await db()).tx(async (t) => {
-    const [event] = await t.query<{ season: number }>(
-      "update events set date = $2::text::date, place = $3 where id = $1::int returning season",
-      [id, date, place],
-    );
-    if (!event) return;
-    for (const b of BANDS) {
-      if (!chosen[b.id]) continue;
-      await t.query(
-        "update races set discipline = $2 where event_id = $1::int and group_no between $3::int and $4::int and discipline <> 'PSL'",
-        [id, chosen[b.id], b.from, b.to],
-      );
-    }
-    await recomputeSeason(t, event.season);
-  });
-  redirect(`/zawody/${id}`);
+  const fields = eventFields(form);
+  if ("error" in fields) return fields;
+  const saved = await attempt(async () => createEvent(await db(), fields));
+  if ("error" in saved) return saved;
+  redirect(`/admin/zawody/${saved.value}`);
+}
+
+export async function editEvent(_: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const event = id(form, "id");
+  const fields = eventFields(form);
+  if ("error" in fields) return fields;
+  const saved = await attempt(async () => updateEvent(await db(), event, fields, disciplines(form)));
+  if ("error" in saved) return saved;
+  redirect(`/admin/zawody/${event}?zapisano=1`);
+}
+
+export async function removeGroup(_: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  if (form.get("confirm") !== "on") return { error: "Zaznacz potwierdzenie, aby usunąć wyniki grupy." };
+  const event = id(form, "event");
+  const saved = await attempt(async () => deleteRace(await db(), event, id(form, "group")));
+  if ("error" in saved) return saved;
+  redirect(`/admin/zawody/${event}?zapisano=1`);
+}
+
+const STATUSES: Status[] = ["OK", "DNF", "DSQ", "DNS"];
+
+export async function saveResultAction(_: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const status = STATUSES.find((s) => s === form.get("status"));
+  const name = text(form, "name").replace(/\s+/g, " ").slice(0, 100);
+  const birthYear = Number(text(form, "year"));
+  if (!status) return { error: "Wybierz status." };
+  if (!/\p{L}+ .*\p{L}/u.test(name)) return { error: "Podaj nazwisko i imię." };
+  if (!Number.isInteger(birthYear) || birthYear < 1990 || birthYear > 2100) return { error: "Podaj rocznik, np. 2013." };
+  const run1 = parseTimeInput(text(form, "run1"));
+  const run2 = parseTimeInput(text(form, "run2"));
+  const total = parseTimeInput(text(form, "total"));
+  if (run1 === undefined || run2 === undefined || total === undefined) return { error: "Czas wpisz jak 38,35 albo 1:17,45." };
+  if (run2 != null && run1 == null) return { error: "Podaj też czas 1. przejazdu." };
+  const result = id(form, "id");
+  const saved = await attempt(async () =>
+    saveResult(await db(), result ? { id: result } : { raceId: id(form, "race") }, {
+      name, birthYear, status, run1, run2, total,
+      isNew: form.get("new") === "on",
+      clubId: id(form, "club") || null,
+      bib: id(form, "bib") || null,
+      place: id(form, "place") || null,
+      note: text(form, "note").slice(0, 100) || null,
+      rerank: form.get("rerank") === "on",
+    }),
+  );
+  if ("error" in saved) return saved;
+  redirect(`/admin/zawody/${saved.value.eventId}/${saved.value.group}?zapisano=1`);
+}
+
+export async function removeResult(_: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  if (form.get("confirm") !== "on") return { error: "Zaznacz potwierdzenie, aby usunąć wynik." };
+  const saved = await attempt(async () => deleteResult(await db(), id(form, "id")));
+  if ("error" in saved) return saved;
+  redirect(`/admin/zawody/${saved.value.eventId}/${saved.value.group}?zapisano=1`);
 }
 
 export async function deleteEvent(_: FormState, form: FormData): Promise<FormState> {
   await requireAdmin();
   if (form.get("confirm") !== "on") return { error: "Zaznacz potwierdzenie, aby usunąć zawody." };
   await (await db()).tx(async (t) => {
-    const [event] = await t.query<{ season: number }>("delete from events where id = $1::int returning season", [Number(form.get("id"))]);
+    const [event] = await t.query<{ season: number }>("delete from events where id = $1::int returning season", [id(form, "id")]);
     if (event) await recomputeSeason(t, event.season);
   });
   redirect("/admin");
@@ -132,5 +192,5 @@ export async function setFinished(form: FormData) {
     const rows = await t.query("update seasons set finished = $2::boolean where year = $1::int returning year", [season, form.get("finished") === "true"]);
     if (rows.length) await recomputeSeason(t, season);
   });
-  redirect("/admin");
+  redirect(`/admin?sezon=${season}`);
 }

@@ -1,28 +1,27 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
+import { Back, EventFields } from "@/components/admin-fields";
 import { DisciplineFields } from "@/components/discipline-fields";
 import { Empty } from "@/components/ui";
-import { plural, time } from "@/lib/format";
+import { eventName, longDate, plural, seasonLabel, time } from "@/lib/format";
 import { db } from "@/lib/db";
-import { defaultDiscipline, groupName } from "@/lib/league/rules";
+import { defaultDiscipline, groupName, groupRanges, GROUPS } from "@/lib/league/rules";
 import type { SearchParams } from "@/lib/params";
 import { requireAdmin } from "@/lib/server/auth";
 import { preview, seasonOf } from "@/lib/server/import";
-import { getEvents } from "@/lib/server/queries";
+import { getEvent, getEvents } from "@/lib/server/queries";
 import { publishImport } from "../actions";
 
 export const metadata: Metadata = { title: "Podgląd wyników" };
 
 export default async function PreviewPage({ searchParams }: { searchParams: SearchParams }) {
   await requireAdmin();
-  const ids = String((await searchParams).pliki ?? "").split(",").map(Number).filter((n) => Number.isSafeInteger(n) && n > 0 && n < 2 ** 31);
+  const params = await searchParams;
+  const ids = String(params.pliki ?? "").split(",").map(Number).filter((n) => Number.isSafeInteger(n) && n > 0 && n < 2 ** 31);
   const p = await preview(await db(), ids);
-  const back = (
-    <Link href="/admin" className="text-brand underline underline-offset-2">
-      Wróć do panelu
-    </Link>
-  );
+  const wanted = Number(params.zawody);
+  const event = Number.isSafeInteger(wanted) && wanted > 0 && wanted < 2 ** 31 ? await getEvent(wanted) : null;
+  const back = event ? <Back href={`/admin/zawody/${event.id}`}>Wróć do zawodów</Back> : <Back href="/admin">Wróć do panelu</Back>;
   if (!p.groups.length) {
     return (
       <div className="space-y-4">
@@ -34,7 +33,12 @@ export default async function PreviewPage({ searchParams }: { searchParams: Sear
   }
   const season = seasonOf(p.date ?? new Date().toISOString());
   const events = (await getEvents(season)).filter((e) => e.kind === "liga");
-  const no = events.find((e) => e.date === p.date)?.no ?? Math.max(0, ...events.map((e) => e.no)) + 1;
+  const sameDay = events.find((e) => e.date === p.date);
+  const no = sameDay?.no ?? Math.max(0, ...events.map((e) => e.no)) + 1;
+  const files = [...new Set(p.groups.map((g) => g.uploadId))].map((id) => p.groups.filter((g) => g.uploadId === id));
+  const missing = GROUPS.filter((n) => !p.groups.some((g) => g.group === n));
+  const warnings = [...p.warnings];
+  if (event && p.date && p.date !== event.date) warnings.unshift(`Data w pliku (${longDate(p.date)}) jest inna niż data zawodów (${longDate(event.date)}).`);
 
   return (
     <div className="space-y-6">
@@ -43,11 +47,11 @@ export default async function PreviewPage({ searchParams }: { searchParams: Sear
         {back}
       </div>
 
-      {p.warnings.length > 0 && (
+      {warnings.length > 0 && (
         <section className="rounded-xl border border-coral bg-coral/15 p-4">
           <h2 className="font-bold">Sprawdź przed publikacją</h2>
           <ul className="ml-5 list-disc">
-            {p.warnings.map((w) => (
+            {warnings.map((w) => (
               <li key={w}>{w}</li>
             ))}
           </ul>
@@ -58,45 +62,34 @@ export default async function PreviewPage({ searchParams }: { searchParams: Sear
         <input type="hidden" name="uploads" value={ids.join(",")} />
         <section className="space-y-3">
           <h2 className="text-2xl font-bold">Zawody</h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label>
-              <span className="mb-1 block font-medium">Rodzaj</span>
-              <select name="kind" className="field">
-                <option value="liga">Edycja Ligi MOZN</option>
-                <option value="ofla">OFLA (bez punktów)</option>
-              </select>
-            </label>
-            <label>
-              <span className="mb-1 block font-medium">Numer edycji</span>
-              <input name="no" type="number" min={1} max={30} defaultValue={no} required className="field" />
-            </label>
-            <label>
-              <span className="mb-1 block font-medium">Data</span>
-              <input name="date" type="date" defaultValue={p.date ?? ""} required className="field" />
-            </label>
-            <label>
-              <span className="mb-1 block font-medium">Sezon (rok zakończenia)</span>
-              <input name="season" type="number" min={2000} max={2100} defaultValue={season} required className="field" />
-            </label>
-            <label className="sm:col-span-2">
-              <span className="mb-1 block font-medium">Miejsce</span>
-              <input name="place" defaultValue={p.place ?? ""} required maxLength={100} className="field" />
-            </label>
-          </div>
+          {event ? (
+            <p>
+              <input type="hidden" name="event" value={event.id} />
+              Wyniki trafią do: <strong>{eventName(event)}, {event.place}</strong>, {longDate(event.date)}, sezon {seasonLabel(event.season)}.
+            </p>
+          ) : (
+            <>
+              {sameDay && <p>Tego dnia jest już {eventName(sameDay)}. Jeśli zostawisz jej numer, nowe grupy zostaną do niej dopisane.</p>}
+              <EventFields event={{ kind: "liga", no, date: p.date ?? "", season, place: sameDay?.place ?? p.place ?? "" }} />
+            </>
+          )}
         </section>
 
         <section className="space-y-3">
-          <h2 className="text-2xl font-bold">Konkurencja</h2>
+          <h2 className="text-2xl font-bold">Pliki i konkurencje</h2>
           <p className="text-mute">
             Dwa przejazdy oznaczają slalom, jeden gigant. Jeśli slalom odbył się w jednym przejeździe, zaznacz go tutaj.
           </p>
           <DisciplineFields
-            races={p.groups.map((g) => ({
-              group: g.group,
-              discipline: g.kind === "bracket" ? "PSL" : defaultDiscipline(g.group, g.runs),
-              hint: `W pliku: ${plural(g.runs, "przejazd", "przejazdy", "przejazdów")}${g.gates ? `, ${plural(g.gates, "bramka", "bramki", "bramek")}` : ""}.`,
+            files={files.map((f) => ({
+              title: f[0].filename,
+              hint: `${[...new Set(f.map((g) => g.runs))].map((n) => plural(n, "przejazd", "przejazdy", "przejazdów")).join(" lub ")}${f[0].gates ? `, ${plural(f[0].gates, "bramka", "bramki", "bramek")}` : ""}`,
+              races: f.map((g) => ({ group: g.group, discipline: g.kind === "bracket" ? "PSL" : defaultDiscipline(g.group, g.runs) })),
             }))}
           />
+          {missing.length > 0 && (
+            <p className="text-sm text-mute">W tych plikach nie ma grup {groupRanges(missing)}. Możesz dodać je później kolejnym plikiem.</p>
+          )}
         </section>
 
         {p.clubs.length > 0 && (
@@ -190,7 +183,7 @@ export default async function PreviewPage({ searchParams }: { searchParams: Sear
 
         <label className="flex min-h-11 items-center gap-2.5">
           <input type="checkbox" name="replace" className="size-5 shrink-0 accent-brand" />
-          Jeśli ta edycja ma już wyniki tych grup, zastąp je nowymi
+          Jeśli te zawody mają już wyniki tych grup, zastąp je nowymi (ręczne poprawki w tych grupach przepadną)
         </label>
       </ActionForm>
     </div>

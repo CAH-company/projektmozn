@@ -37,7 +37,7 @@ async function main() {
     "kluby:", p.clubs.length, "ostrzeżenia:", p.warnings);
   const input = {
     uploadIds, season: 2027, kind: "liga" as const, no: 2, date: p.date!, place: "Grapa-Ski",
-    disciplines: { old: "SL" as const }, replace: false, choices: {},
+    disciplines: Object.fromEntries([7, 8, 9, 10, 11, 12].map((g) => [g, "SL" as const])), replace: false, choices: {},
   };
   const t = Date.now();
   await publish(db, input);

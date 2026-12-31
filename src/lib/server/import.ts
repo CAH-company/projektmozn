@@ -1,7 +1,7 @@
 import type { Db } from "../db";
 import { clubKey, editDistance, givenNames, orderName, personKey, searchText, slugify } from "../league/names";
 import { parseResultsPdf } from "../league/parse-results";
-import { bandOf, defaultDiscipline, groupCode, isGirls, pointsForPlace, type BandId } from "../league/rules";
+import { defaultDiscipline, groupCode, groupRanges, isGirls, pointsForPlace } from "../league/rules";
 import type { Course, Discipline, ParsedGroup, ParsedResult } from "../league/types";
 import { recomputeSeason } from "./recompute";
 
@@ -34,6 +34,7 @@ export interface UnknownClub {
 export interface ImportGroup extends ParsedGroup {
   runs: number;
   uploadId: number;
+  filename: string;
   gates: number | null;
   setter: string | null;
   courses: Course[];
@@ -85,10 +86,11 @@ export async function preview(db: Db, uploadIds: number[]): Promise<Preview> {
       }
       const size = (x: ParsedGroup) => x.results.filter((r) => r.place).length;
       const old = out.groups.find((x) => x.group === g.group);
+      if (old) out.warnings.push(`${groupCode(g.group)} jest w dwóch plikach (${old.filename} i ${u.filename}). Użyty zostanie ten z większą liczbą wyników.`);
       if (old && size(old) >= size(g)) continue;
       out.groups = out.groups.filter((x) => x !== old);
       const runs = g.results.some((r) => r.run2 != null) ? 2 : 1;
-      out.groups.push({ ...g, runs, uploadId: u.id, gates: p.gates, setter: p.setter, courses: p.courses });
+      out.groups.push({ ...g, runs, uploadId: u.id, filename: u.filename, gates: p.gates, setter: p.setter, courses: p.courses });
     }
   }
   out.groups.sort((a, b) => a.group - b.group);
@@ -181,13 +183,15 @@ async function loadKnown(db: Db) {
 
 export interface PublishInput {
   uploadIds: number[];
+  /** zawody dodane wcześniej w panelu; wtedy sezon, numer, data i miejsce pochodzą z bazy */
+  eventId?: number;
   season: number;
   kind: "liga" | "ofla";
   no: number;
   date: string;
   place: string;
-  /** konkurencja wybrana dla przedziału grup; brak = domyślna z liczby przejazdów */
-  disciplines: Partial<Record<BandId, Discipline>>;
+  /** konkurencja wybrana dla numeru grupy; brak = domyślna z liczby przejazdów */
+  disciplines: Partial<Record<number, Discipline>>;
   /** zgoda na zastąpienie grup, które ta edycja już ma */
   replace: boolean;
   /** decyzje z formularza: pole → id albo „new” */
@@ -196,7 +200,16 @@ export interface PublishInput {
 
 export class ImportError extends Error {}
 
-export async function publish(db: Db, input: PublishInput): Promise<number> {
+export async function publish(db: Db, form: PublishInput): Promise<number> {
+  let input = form;
+  if (form.eventId) {
+    const [event] = await db.query<Pick<PublishInput, "season" | "kind" | "no" | "date" | "place">>(
+      "select season, kind, no, to_char(date, 'YYYY-MM-DD') as date, place from events where id = $1::int",
+      [form.eventId],
+    );
+    if (!event) throw new ImportError("Tych zawodów już nie ma. Wróć do panelu i wybierz je ponownie.");
+    input = { ...form, ...event };
+  }
   const p = await preview(db, input.uploadIds);
   if (!p.groups.length) throw new ImportError("W plikach nie ma żadnych wyników do dodania.");
   const problem = p.athletes.find((a) => !(input.choices[a.field] ?? a.suggested) || (!a.birthYear && input.choices[a.field] === "new"));
@@ -210,7 +223,7 @@ export async function publish(db: Db, input: PublishInput): Promise<number> {
     );
     const clash = existing.filter((r) => p.groups.some((g) => g.group === r.group_no));
     if (clash.length) {
-      throw new ImportError(`Ta edycja ma już wyniki (${clash.length} grup). Zmień numer edycji albo zaznacz, że chcesz je zastąpić.`);
+      throw new ImportError(`Te zawody mają już wyniki grup ${groupRanges(clash.map((r) => r.group_no))}. Jeśli chcesz je zastąpić, zaznacz to pod wynikami.`);
     }
   }
 
@@ -267,7 +280,7 @@ export async function publish(db: Db, input: PublishInput): Promise<number> {
     const { athleteFor, clubFor, lastClub } = await loadKnown(t);
     for (const g of p.groups) {
       const discipline: Discipline =
-        g.kind === "bracket" ? "PSL" : (input.disciplines[bandOf(g.group).id] ?? defaultDiscipline(g.group, g.runs));
+        g.kind === "bracket" ? "PSL" : (input.disciplines[g.group] ?? defaultDiscipline(g.group, g.runs));
       await t.query("delete from races where event_id = $1::int and group_no = $2::int", [event.id, g.group]);
       const [race] = await t.query<{ id: number }>(
         `insert into races (event_id, group_no, discipline, gates, setter, upload_id, courses)
@@ -308,7 +321,7 @@ export async function publish(db: Db, input: PublishInput): Promise<number> {
   });
 }
 
-async function freeSlug(db: Db, table: "clubs" | "athletes", name: string) {
+export async function freeSlug(db: Db, table: "clubs" | "athletes", name: string) {
   const base = slugify(name) || "bez-nazwy";
   const rows = await db.query<{ slug: string }>(`select slug from ${table} where slug = $1 or slug like $1 || '-%'`, [base]);
   const used = new Set(rows.map((r) => r.slug));
