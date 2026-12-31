@@ -1,20 +1,29 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
-import { eventName, longDate, seasonLabel } from "@/lib/format";
+import { EventFields, UploadForm } from "@/components/admin-fields";
+import { SeasonSelect } from "@/components/filters";
+import { eventName, longDate, plural, seasonLabel } from "@/lib/format";
+import { pickNumber, type SearchParams } from "@/lib/params";
 import { requireAdmin } from "@/lib/server/auth";
-import { getEvents, getSeasons } from "@/lib/server/queries";
-import { logout, setFinished, upload } from "./actions";
+import { seasonOf } from "@/lib/server/import";
+import { getAllSeasons, getEvents } from "@/lib/server/queries";
+import { addEvent, logout, setFinished } from "./actions";
 
 export const metadata: Metadata = { title: "Panel" };
 
-export default async function Admin() {
+export default async function Admin({ searchParams }: { searchParams: SearchParams }) {
   const admin = await requireAdmin();
-  const seasons = await getSeasons();
-  const current = seasons[0];
+  const { sezon } = await searchParams;
+  const seasons = await getAllSeasons();
+  const year = pickNumber(sezon, seasons.map((s) => s.year), seasons[0]?.year);
+  const current = seasons.find((s) => s.year === year);
   const events = current ? await getEvents(current.year) : [];
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Warsaw" }).format(new Date());
+  const season = seasonOf(today);
+  const numbers = (season === year ? events : await getEvents(season)).filter((e) => e.kind === "liga").map((e) => e.no);
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold">Panel administratora</h1>
         <form action={logout} className="flex items-center gap-3 text-sm text-mute">
@@ -23,37 +32,53 @@ export default async function Admin() {
         </form>
       </div>
 
-      <section className="card space-y-3 p-4">
-        <h2 className="text-2xl font-bold">Dodaj wyniki</h2>
+      <section className="space-y-3">
+        <h2 className="text-2xl font-bold">Dodaj zawody</h2>
         <p className="text-mute">
-          Wybierz pliki PDF jednej edycji, na przykład osobno grupy 1–4, 5–6 i 7–12. Zanim cokolwiek się opublikuje, zobaczysz podgląd.
+          Wybierz wszystkie pliki PDF tych zawodów. Podział na grupy może być dowolny, na przykład 1–4 i 5–12. Zanim cokolwiek się
+          opublikuje, zobaczysz podgląd.
         </p>
-        <ActionForm action={upload} submit="Wczytaj i pokaż podgląd" pending="Wczytywanie…" maxBytes={4 * 1024 * 1024} className="space-y-3">
-          <label className="block">
-            <span className="mb-1 block font-medium">Pliki PDF</span>
-            <input name="pliki" type="file" accept="application/pdf,.pdf" multiple required className="field" />
-          </label>
-        </ActionForm>
+        <UploadForm />
+        <details className="border-t border-line pt-2">
+          <summary className="min-h-11 cursor-pointer content-center font-semibold text-brand">Nie masz jeszcze plików? Dodaj same zawody</summary>
+          <p className="mt-1 mb-3 text-mute">Pliki dołożysz później. Do tego czasu zawody widać tylko w panelu.</p>
+          <ActionForm action={addEvent} submit="Dodaj zawody" pending="Dodawanie…" className="space-y-4">
+            <EventFields event={{ kind: "liga", no: Math.min(30, Math.max(0, ...numbers) + 1), date: today, season, place: "" }} />
+          </ActionForm>
+        </details>
       </section>
 
       {current && (
         <section className="space-y-3">
           <h2 className="text-2xl font-bold">Zawody {seasonLabel(current.year)}</h2>
-          <ul className="card divide-y divide-line">
-            {events.map((e) => (
-              <li key={e.id} className="flex items-center justify-between gap-3 px-4 py-2">
-                <span>
-                  <span className="font-semibold">
-                    {eventName(e)}, {e.place}
+          <div className="max-w-sm">
+            <SeasonSelect options={seasons.map((s) => ({ text: seasonLabel(s.year), href: `/admin?sezon=${s.year}`, active: s.year === year }))} />
+          </div>
+          {events.length ? (
+            <ul className="results divide-y divide-line border-y border-line">
+              {events.map((e) => (
+                <li key={e.id} className="flex items-center justify-between gap-3 py-2">
+                  <span className="min-w-0">
+                    <span className="font-semibold">
+                      {eventName(e)}, {e.place}
+                    </span>
+                    <span className="block text-sm text-mute">
+                      {longDate(e.date)}, {e.disciplines.length ? plural(e.starters, "startujący", "startujących", "startujących") : "brak wyników"}
+                    </span>
                   </span>
-                  <span className="block text-sm text-mute">{longDate(e.date)}</span>
-                </span>
-                <Link href={`/admin/zawody/${e.id}`} className="flex min-h-11 items-center text-brand underline underline-offset-2">
-                  Popraw
-                </Link>
-              </li>
-            ))}
-          </ul>
+                  <Link
+                    href={`/admin/zawody/${e.id}`}
+                    aria-label={`Edytuj: ${eventName(e)}, ${e.place}`}
+                    className="flex min-h-11 shrink-0 items-center text-brand underline underline-offset-2"
+                  >
+                    Edytuj
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-mute">W tym sezonie nie ma jeszcze zawodów.</p>
+          )}
           <form action={setFinished} className="flex flex-wrap items-center gap-3">
             <input type="hidden" name="season" value={current.year} />
             <input type="hidden" name="finished" value={String(!current.finished)} />

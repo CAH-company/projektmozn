@@ -36,3 +36,11 @@ export const seasonLabel = (year: number) => `${year - 1}/${String(year).slice(2
 
 export const eventName = (e: { kind: string; no: number; season: number }) =>
   e.kind === "ofla" ? `OFLA ${e.season}` : `${roman(e.no)} edycja`;
+
+/** Czas wpisany ręcznie, np. „38,35” albo „1:18,04” → setne sekundy; puste pole = null, błędny zapis = undefined */
+export function parseTimeInput(text: string): number | null | undefined {
+  if (!text.trim()) return null;
+  const m = text.trim().match(/^(?:(\d{1,2}):)?(\d{1,2})[.,](\d{2})$/);
+  if (!m || (m[1] && +m[2] > 59)) return undefined;
+  return +(m[1] ?? 0) * 6000 + +m[2] * 100 + +m[3];
+}
